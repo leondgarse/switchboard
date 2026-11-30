@@ -173,6 +173,13 @@ class Room:
         return {r["session"]: r["n"] for r in self.q(
             "SELECT session, COUNT(*) AS n FROM deliveries WHERE read IS NULL GROUP BY session")}
 
+    def pending(self):
+        """Unread message ids per session, oldest first (the page shows who they are from)."""
+        out = {}
+        for r in self.q("SELECT session, msg FROM deliveries WHERE read IS NULL ORDER BY msg"):
+            out.setdefault(r["session"], []).append(r["msg"])
+        return out
+
     def thread(self, link=None, limit=100):
         where, args = ("WHERE m.link=?", (link,)) if link else ("", ())
         return self.q(f"""SELECT m.*, s.name AS sender_name, s.host AS sender_host FROM messages m
@@ -271,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, R.thread(qs.get("link"), int(qs.get("limit", 100))))
                 if u.path == "/state":   # everything the page needs, in one call
                     return self.reply(200, {"sessions": R.sessions(), "links": R.links(), "unread": R.unread(),
-                                            "messages": R.thread(None, 200)})
+                                            "pending": R.pending(), "messages": R.thread(None, 200)})
                 if u.path == "/inbox":
                     kinds = qs["kinds"].split(",") if qs.get("kinds") else None
                     if qs.get("session"):
