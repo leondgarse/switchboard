@@ -80,7 +80,8 @@ room is also for links, `repo:`/`host:`/`all`, and threads others should be able
   `room listen` in the background: that ends when an ask or reply arrives and wakes the session (no tokens until then).
 - **Links** group sessions or whole repos on one topic. Joining as a repo covers every future session there. A repo
   member's `--watch` globs (repo-relative) post an automatic "[auto] X edited <file>" notice to the link, at most
-  once per file per 30 min.
+  once per file per 30 min. A link message for a repo with no live session is held (up to 7 days) and goes to the
+  next session that starts there.
 - **Same-file heads-up:** if another live session edited the same file in the last 20 minutes, the editor is told.
 - Sessions find their own id by walking up the process tree to Claude Code's `~/.claude/sessions/<pid>.json`.
 
