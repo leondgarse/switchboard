@@ -46,17 +46,26 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
 - **Your tasks** live in `tasks/tasks.md`, which is gitignored along with `tasks/reviews.json`; both are created on first use (first imported from Todolist's CSV export: `tasks.py import-todoist <csv>`).
   In the tab: add (start with `! ` for high priority, `- ` to skip Claude's review, or both: `! - …`), tick, ☆ star, and click a task for Start/Pause, a due date, moving
   it to another project, editing the text, or dropping it. Project headings link to repos (`## OCR · repo: ocr-bench`).
-  **Skip review** (or the `- ` prefix) marks a task `review:skip`: it is never reviewed automatically, but **Review now**
-  still works. In Yours, each section is grouped by project.
+  The `- ` prefix marks a task `review:skip`: it is never reviewed automatically, but **Review now** still works. In Yours, each section is grouped by project.
   Dates, priority and the skip mark are kept in the item's comment: `<!-- t:id pri:high review:skip due:2026-12-01 added:… -->`.
 - **Claude reviews each task you add:** is it clear (with up to 2 questions), a one-line restatement, a 3–5 line
   proposal, the files involved, size S/M/L, and whether it needs a GPU (then it names the RTX host). This runs
   `claude -p` locally in the repo with read-only tools and the room hooks off, about 15 s and $0.10–0.15 a task.
-  Results go to `tasks/reviews.json`. **Send to sessions** posts a task and its proposal to that repo's live
-  sessions through the room.
+  Results go to `tasks/reviews.json`. Answering a question (Enter, or **your call** to leave it to Claude, with any typed
+  text as a hint) saves it under the task without a new review; the answers go along with **Send to…**. **Send to…** posts a task and its proposal through the room: pick one of that
+  repo's live sessions (idle ones first, with host and status) and it arrives as an ask, so the session handles it,
+  replies, and wakes if it runs `room listen`; or pick "all" for a notice to every live session of the repo; or **a new session** on the project's host, in its repo, with the task and
+  proposal as the first prompt (the task is marked doing). It starts the way TermiConnect (`../server_chat`) does: a
+  window `crc-new-<stamp>` in the tmux session `agent-rc`, `claude … --remote-control=<repo>-task`, so its Agent tab
+  lists it and the phone can open it. An unfolded repo TODO item has **Start a new session** too, told to move the item to In progress
+  and then Done.
 - **Repo TODO files** (any `*TODO.md` that git tracks or would track, so a new one counts before its first commit; also in
   repos the last scan hasn't seen yet) are re-read each time the tab opens. They are only read, never written: their open and
-  in-progress items, counts, and a flag on files that aren't in the shared format. Click an item to open the file.
+  in-progress items, counts, and a flag on files that aren't in the shared format. Click an item to unfold the lines under it (its Why/Next/Steps); the files are kept by sessions, not edited here. Repo boards hide your closed tasks.
+- **A project can track its repo on another host** (click `@ host` next to its repo in Yours; in `tasks.md`:
+  `## RSTN · repo: rstn_local · host: RTX`, host names from cc-menubar's config). Its repo's TODO files are then read
+  from `~/workspace/<repo>` on that host over SSH (reused for 60 s;
+  if the host is down the local copy is shown, flagged), and its reviews run `claude -p` there.
 - **The shared format** is `tasks/TODO_FORMAT.md`. To have sessions keep a repo's board in it, add one line to that repo's
   `CLAUDE.md`: `Keep TODO.md in the format of ~/workspace/switchboard/tasks/TODO_FORMAT.md.`
 

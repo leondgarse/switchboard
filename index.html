@@ -58,7 +58,11 @@
   /* chrome */
   #controls { position: absolute; top: 12px; left: 12px; width: 244px; max-height: calc(100% - 48px); overflow-y: auto;
     background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-  #controls h1 { font: 600 13.5px var(--mono); margin: 0 0 2px; letter-spacing: .02em; }
+  #controls h1 { font: 600 13.5px var(--mono); margin: 0 0 2px; letter-spacing: .02em; display: flex; align-items: center; }
+  #sideHide, #sideShow { background: none; border: 0; color: var(--muted); font: 15px var(--mono); line-height: 1; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+  #sideHide { margin-left: auto; } #sideHide:hover, #sideShow:hover { color: var(--text); }
+  #sideShow { position: absolute; top: 12px; left: 12px; display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+  body.side-hidden #controls { display: none; } body.side-hidden #sideShow { display: block; }
   #controls .meta { color: var(--muted); font-size: 11.5px; margin-bottom: 10px; }
   #search { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
     background: var(--bg); color: var(--text); font: 12px var(--mono); }
@@ -113,9 +117,9 @@
     text-transform: uppercase; padding: 5px 14px; border-radius: 6px; cursor: pointer; }
   #tabs button.on { background: var(--card); color: var(--text); }
   #tabs .badge { color: var(--s-idle); margin-left: 4px; }
-  body.tab-sessions #map, body.tab-sessions #controls, body.tab-sessions #panel, body.tab-sessions #hint { display: none !important; }
+  body.tab-sessions #map, body.tab-sessions #controls, body.tab-sessions #panel, body.tab-sessions #hint, body.tab-sessions #sideShow { display: none !important; }
   body:not(.tab-sessions) #sessions { display: none; }
-  body.tab-tasks #map, body.tab-tasks #controls, body.tab-tasks #panel, body.tab-tasks #hint { display: none !important; }
+  body.tab-tasks #map, body.tab-tasks #controls, body.tab-tasks #panel, body.tab-tasks #hint, body.tab-tasks #sideShow { display: none !important; }
   body:not(.tab-tasks) #tasks { display: none; }
 
   /* tasks tab */
@@ -129,6 +133,8 @@
   .tnp #npp { width: 190px; } .tnp #npt { flex: 1; min-width: 120px; } .tnp input:focus { outline: 1px solid var(--accent); }
   #tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 14px; align-items: start; }
   #tgrid.yours { display: block; max-width: 1360px; }
+  #tgrid:not(.yours) { grid-auto-rows: 2px; row-gap: 0; }   /* masonry: each card spans its own height (masonry()) */
+  #tgrid:not(.yours) > * { margin-bottom: 14px; }
   .ycols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
   .ycols .yside .ysec { position: sticky; top: 0; max-height: calc(100vh - 90px); overflow: auto; }
   .ycols .yside .ti .tx { color: var(--muted); }
@@ -143,6 +149,7 @@
   .pcard .ph .sq { display: inline-flex; gap: 3px; margin-left: auto; }
   .pcard .ph .sq i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
   .pcard .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; display: flex; gap: 8px; }
+  .pcard .ph .ho, .pcard .sub .ho { font: 10.5px var(--mono); color: #7fd8d0; text-transform: none; letter-spacing: 0; font-weight: 400; }
   .pcard .sub .fmt { color: var(--a-warm); letter-spacing: 0; text-transform: none; font-weight: 400; }
   .ti { display: flex; gap: 8px; align-items: flex-start; padding: 4px 2px; border-top: 1px solid #2a2c33; font: 12px var(--mono); }
   .ti:first-of-type { border-top: 0; }
@@ -189,6 +196,7 @@
   .ysec .pgh { display: flex; gap: 8px; align-items: baseline; font: 600 12px var(--mono); color: var(--text); margin: 0 0 4px; }
   .ysec .pgh span[data-pf] { cursor: pointer; } .ysec .pgh span[data-pf]:hover { color: var(--accent); }
   .ysec .pgr { font: 10.5px var(--mono); color: var(--muted); font-weight: 400; } .ysec .pgn { font: 10.5px var(--mono); color: var(--muted); font-weight: 400; margin-left: auto; }
+  .ysec .pgr.ho:not(.none) { color: #7fd8d0; }
   .ysec .pgr.lk { cursor: pointer; } .ysec .pgr.lk:hover { color: var(--accent); } .ysec .pgr.none { opacity: .55; }
   .ysec .pgh select { background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: 10.5px var(--mono); padding: 0 2px; }
   .padd { font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 15px; cursor: pointer; letter-spacing: 0; text-transform: none; }
@@ -200,6 +208,10 @@
   .ri:hover { color: var(--text); } .ri .st { flex: none; width: 14px; }
   .ri .st.doing { color: var(--s-work); } .ri .sec { color: var(--muted); margin-left: auto; flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ri .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ri.on .t { white-space: normal; color: var(--text); }
+  .rid { margin: 2px 0 8px 24px; padding: 6px 10px; border-left: 2px solid var(--line); font: 11.5px/1.5 var(--mono); color: #c9ccd3; }
+  .rid .dl { white-space: pre-wrap; } .rid .fl { color: var(--muted); font-size: 10.5px; margin-top: 4px; }
+  .rid code { font: 11px var(--mono); background: var(--bg); padding: 0 3px; border-radius: 3px; }
   .more { font: 11px var(--mono); color: var(--accent); cursor: pointer; padding: 2px; }
 
   /* sessions tab */
@@ -215,6 +227,8 @@
   #sgrid .rcell .rp { font: 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #sgrid .rcell .rel { font: 11px var(--mono); color: var(--muted); margin-top: 6px; line-height: 1.6; }
   #sgrid .rcell .rel b { color: #d6d0f7; font-weight: 500; }
+  #sgrid .rcell .rel .out, #sgrid .rcell .rel .out b { color: #f0b46a; }
+  .slegend .outl { color: #f0b46a; }
   #sgrid .hcol { display: flex; flex-direction: column; gap: 6px; border-left: 1px dashed var(--line); padding-left: 10px; min-height: 40px; }
   .chip-s { background: var(--card-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; cursor: copy; }
   .chip-s:hover { border-color: #5b5f6b; }
@@ -231,6 +245,7 @@
   #sgutter path.depends { stroke: var(--e-depends); } #sgutter path.contains { stroke: #9aa0ab; }
   #sgutter path.room { stroke: #7fd8d0; stroke-width: 2.4; stroke-dasharray: none; opacity: .9; }
   .chip-s .mail { color: #c9a7ff; font-weight: 700; margin-left: 6px; }
+  .chip-s .ml { font: 11px var(--mono); color: #c9a7ff; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
   .chip-s .st { font: 11px var(--mono); color: #7fd8d0; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
   #sroom { margin-top: 34px; }
   #sroom h3 { font: 600 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
@@ -256,7 +271,7 @@
 <div id="tasks"><div class="thead"><h2>tasks</h2><span id="tview"><button data-v="yours">Yours</button><button data-v="boards">Repo boards</button></span><span id="tmeta"></span></div>
   <div id="tgrid"></div><div id="ttoast"></div></div>
 <div id="sessions"><div class="shead"><h2>live sessions</h2><span id="smeta"></span><span class="hosts" id="shosts"></span>
-  <span class="slegend"><span style="border-color:#7fd8d0"></span>room link<span style="border-color:var(--e-mentions);border-top-style:dashed"></span>related on the repo map (could talk)</span></div>
+  <span class="slegend"><span style="border-color:#7fd8d0"></span>room link<span style="border-color:var(--e-mentions);border-top-style:dashed"></span>related on the repo map (could talk)<span class="outl" style="border:0;width:auto">⇢ outside link</span></span></div>
   <div id="sgrid"></div><div id="sroom"></div><div id="stoast"></div></div>
 <svg id="map" xmlns="http://www.w3.org/2000/svg">
   <defs>
@@ -268,7 +283,7 @@
 </svg>
 
 <div id="controls">
-  <h1>workspace / architecture</h1>
+  <h1>workspace / architecture<button id="sideHide" title="Hide sidebar ( [ )" aria-label="Hide sidebar">«</button></h1>
   <div class="meta" id="meta"></div>
   <input id="search" placeholder="filter repos…" autocomplete="off">
   <div class="group"><div class="group-title">Owner (card stripe)</div><div id="owners"></div></div>
@@ -295,6 +310,7 @@
   <div id="status"></div>
 </div>
 
+<button id="sideShow" title="Show sidebar ( [ )" aria-label="Show sidebar">»</button>
 <aside id="panel"><button class="close" id="close" aria-label="Close">×</button><div id="panelBody"></div></aside>
 <div id="hint">Scroll to zoom · drag to pan · click a card for details · click a link to edit its label · Del removes the selected repo · Esc clears</div>
 
@@ -510,10 +526,21 @@ function applyLive(snap, room) {
     const mail = Object.entries(unread).filter(([k]) => snap.sessions.some(s => s.sessionId === k)).reduce((a, [, v]) => a + v, 0);
     document.getElementById('liveCount').textContent = (n ? ' ' + n : '') + (mail ? ' ✉' + mail : '');
     if (sig !== live.sig) { live.sig = sig; render(); }
-    if (!live.drag) renderSessions();   // re-rendering mid-drag would drop the dragged chip
+    // rebuild the Sessions board only when something on it changed; otherwise just the "snapshot Ns old" line
+    const ssig = stableSig([snap.sessions, snap.hosts, live.room]);
+    if (!live.drag && ssig !== live.ssig) { live.ssig = ssig; renderSessions(); }   // re-rendering mid-drag would drop the dragged chip
+    else sessionsMeta();
   }
 }
 
+// JSON of data minus the fields that change on every poll, keys sorted (the snapshot's key order varies between
+// polls), to tell real changes from ticks
+const stableSig = x => JSON.stringify(x, (k, v) => k === 'last_seen' || k === 'generated' || k === 'age' ? undefined
+  : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(kk => [kk, v[kk]])) : v);
+function sessionsMeta() {
+  const snap = live.snap, meta = document.getElementById('smeta');
+  if (SERVED && snap && snap.generated) meta.textContent = `${snap.sessions.length} live on ${snap.hosts.length} hosts · snapshot ${Math.round(snap.age)}s old`;
+}
 function resumeCmd(s) {
   const host = (live.snap.hosts || []).find(h => h.name === s.host), q = v => `"${String(v).replace(/(["\\$`])/g, '\\$1')}"`;
   const inner = s.tool === 'codex' ? `codex resume ${s.sessionId}` : s.tool === 'cc' ? `cd ${q(s.cwd)} && claude --resume ${s.sessionId}` : null;
@@ -527,7 +554,7 @@ function renderSessions() {
   const snap = live.snap;
   if (!snap) { grid.innerHTML = '<div class="empty">loading…</div>'; return; }
   if (!snap.generated) { grid.innerHTML = `<div class="empty">No session snapshot yet. ${snap.collector ? 'Collecting…' : 'Install cc-menubar (or set "ccMenubar" in config.json).'}</div>`; return; }
-  meta.textContent = `${snap.sessions.length} live on ${snap.hosts.length} hosts · snapshot ${Math.round(snap.age)}s old`;
+  sessionsMeta();
   hostsEl.innerHTML = snap.hosts.map(h => h.error ? `<span class="err" title="${esc(h.error)}">${esc(h.name)} ⚠</span>` : `<span>${esc(h.name)} ✓</span>`).join('');
   const hosts = snap.hosts.map(h => h.name);
   // one row per repo with sessions, ordered like the architecture map
@@ -555,6 +582,35 @@ function renderSessions() {
     for (let i = 0; i + 1 < memberRows.length; i++)
       rels.push({ a: memberRows[i], b: memberRows[i + 1], type: 'room', text: 'link ' + l.name + ': ' + l.purpose, also: [] });
   }
+  // outside links: direct messages (last 7 days) between a session on this board and one on a host the board
+  // doesn't poll (a colleague's machine); shown on the repo row, since there is no column to draw them to
+  const outside = {};
+  if (room) {
+    const ours = new Set(snap.sessions.map(s => s.sessionId)), rowOf = {};
+    for (const k of keys) for (const s of rows[k]) rowOf[s.sessionId] = k;
+    const ourHosts = new Set(room.sessions.filter(x => ours.has(x.id)).map(x => x.host));
+    for (const m of room.messages) {
+      if (m.link || Date.now() / 1000 - m.ts > 7 * 86400) continue;
+      const to = roomSessOf(room, m.to_spec), from = roomSessOf(room, m.sender);
+      if (!to || !from) continue;
+      for (const [me, other] of [[from, to], [to, from]]) {
+        const k = rowOf[me.id];
+        if (!k || ours.has(other.id) || ourHosts.has(other.host)) continue;
+        const o = ((outside[k] ||= {})[other.id] ||= { who: `${other.name || other.id.slice(0, 8)}@${other.host}`, n: 0, ts: 0, me: me.name });
+        o.n++; o.ts = Math.max(o.ts, m.ts);
+      }
+    }
+    // a room link that has both a session on this board and one outside it: the link's messages reach both
+    for (const l of room.links) {
+      const members = l.members.filter(m => m.member.startsWith('s:')).map(m => roomSessOf(room, m.member.slice(2))).filter(Boolean);
+      const out = members.filter(x => !ours.has(x.id) && !ourHosts.has(x.host));
+      const inRows = new Set(keys.filter(k => l.sessions.some(id => rowOf[id] === k)));
+      for (const k of inRows) for (const x of out) {
+        const o = ((outside[k] ||= {})[x.id] ||= { who: `${x.name || x.id.slice(0, 8)}@${x.host}`, n: 0, ts: 0, me: '' });
+        o.link = l.name;
+      }
+    }
+  }
   const relOf = k => rels.filter(r => r.a === k || r.b === k);
   // lanes for the gutter arcs: short spans nearest the rows
   const idx = Object.fromEntries(keys.map((k, i) => [k, i]));
@@ -569,19 +625,20 @@ function renderSessions() {
     const relHtml = relOf(k).map(x => {
       const other = x.a === k ? x.b : x.a, arrow = x.type === 'room' ? '⇄' : x.type === 'contains' ? '◇' : x.a === k ? '→' : '←';
       return `${arrow} ${esc(other)} · <b>${esc(x.text)}</b>`;
-    }).join('<br>');
+    }).concat(Object.values(outside[k] || {}).sort((x, y) => y.ts - x.ts).map(o =>
+      `<span class="out" title="${esc(`${o.who} is on a host this board doesn't poll.` + (o.n ? ` ${o.me} exchanged ${o.n} direct message(s) with it (last ${sinceTxt(o.ts)} ago).` : '') + (o.link ? ` Both are in room link ${o.link}.` : '') + ' See the room list below.')}">⇢ ${esc(o.who)} · <b>outside${o.link ? ', link ' + esc(o.link) : ' link'}</b>${o.n ? ` · ${o.n} msg, ${sinceTxt(o.ts)}` : ''}</span>`)).join('<br>');
     h += `<div class="gcell" data-row="${esc(k)}"></div><div class="rcell" data-row="${esc(k)}"><span class="stripe-l" style="background:var(${cls})"></span>`
       + (r ? `<div class="rn" data-goto="${esc(k)}">${esc(k)}</div><div class="rp">${esc(r.langs[0] || '')}${r.summary ? ' · ' + esc(truncate(r.summary, 60)) : ''}</div>`
            : `<div class="rn">${esc(k.slice(1).split('/').pop() || k.slice(1))}</div><div class="rp">not a workspace repo · ${esc(k.slice(1))}</div>`)
       + (relHtml ? `<div class="rel">${relHtml}</div>` : '') + '</div>';
     for (const host of hosts) {
       h += `<div class="hcol" data-row="${esc(k)}" data-host="${esc(host)}">` + rows[k].filter(s => s.host === host).map((s, i) => {
-        const cmd = resumeCmd(s);
+        const cmd = resumeCmd(s), um = room ? unreadMsgs(room, s) : [];
         const hint = (EMBED ? '\n\nclick to jump to its terminal (or copy a resume command)' : (cmd ? '\n\nclick to copy: ' + cmd : ''))
           + (s.tool === 'cc' && hosts.length > 1 ? '\ndrag to another host\'s column to copy the session there' : '');
         return `<div class="chip-s ${kindOf(s.status)}" data-host="${esc(s.host)}" data-sid="${esc(s.sessionId)}" data-name="${esc(s.name)}" ${s.tool === 'cc' ? 'draggable="true"' : ''} ${cmd ? `data-copy="${esc(cmd)}"` : ''} title="${esc(sessTip(s) + hint)}" style="cursor:${EMBED ? 'pointer' : 'copy'}">
-          <div class="top"><span class="d"></span>${esc(truncate(s.name, 26))}${room && room.unread[s.sessionId] ? `<span class="mail" title="unread room messages">✉${room.unread[s.sessionId]}</span>` : ''}${s.tool !== 'cc' ? ` <span class="tool">${esc(s.tool.toUpperCase())}</span>` : ''}<span class="age">${esc(s.status)} ${sinceTxt(s.statusSince)}</span></div>
-          <div class="tl">${esc(s.title || '—')}</div>${roomSess[s.sessionId]?.status ? `<div class="st">▸ ${esc(roomSess[s.sessionId].status)}</div>` : ''}</div>`;
+          <div class="top"><span class="d"></span>${esc(truncate(s.name, 26))}${um.length || (room && room.unread[s.sessionId]) ? `<span class="mail" title="${esc('unread room messages:\n' + um.map(m => msgLine(room, m)).join('\n'))}">✉${room.unread[s.sessionId]}</span>` : ''}${s.tool !== 'cc' ? ` <span class="tool">${esc(s.tool.toUpperCase())}</span>` : ''}<span class="age">${esc(s.status)} ${sinceTxt(s.statusSince)}</span></div>
+          <div class="tl">${esc(s.title || '—')}</div>${um.length ? `<div class="ml" title="${esc(um.map(m => msgLine(room, m)).join('\n'))}">✉ ${esc(roomWho(room, um[um.length - 1].sender, um[um.length - 1]))}: ${esc(um[um.length - 1].body)}</div>` : ''}${roomSess[s.sessionId]?.status ? `<div class="st">▸ ${esc(roomSess[s.sessionId].status)}</div>` : ''}</div>`;
       }).join('') + '</div>';
     }
   }
@@ -600,13 +657,45 @@ function renderSessions() {
   }).join('');
 }
 
+// room names: a session id (or an id prefix, as `room send` accepts) as name@host; the board's own sends are "you"
+// a room session from an id, an id prefix, name@host or a name (as `room send` accepts them)
+function roomSessOf(room, id) {
+  if (!id || /^(repo|host|link):|^all$/.test(id)) return null;
+  const ss = room.sessions, at = id.lastIndexOf('@');
+  return ss.find(s => s.id === id) || (id.length >= 6 && !/[:@]/.test(id) ? ss.find(s => s.id.startsWith(id)) : null)
+    || (at > 0 ? ss.find(s => s.name === id.slice(0, at) && s.host.toLowerCase() === id.slice(at + 1).toLowerCase()) : null)
+    || ss.find(s => s.name === id) || null;
+}
+function roomWho(room, id, m) {
+  if (!id) return '?';
+  if (id.startsWith('human:')) return 'you';
+  const x = roomSessOf(room, id);
+  if (x) return `${x.name || x.id.slice(0, 8)}@${x.host}`;
+  if (m && m.sender === id && m.sender_name) return `${m.sender_name}@${m.sender_host}`;
+  return id;
+}
+// a session's unread messages: exact from the server's "pending" (newer servers); otherwise the newest messages
+// addressed to it, as many as its unread count
+function unreadMsgs(room, s) {
+  const n = room.unread[s.sessionId] || 0;
+  if (!n) return [];
+  const byId = Object.fromEntries(room.messages.map(m => [m.id, m]));
+  if (room.pending) return (room.pending[s.sessionId] || []).map(i => byId[i]).filter(Boolean);
+  const rs = room.sessions.find(x => x.id === s.sessionId) || {};
+  const mine = m => m.sender !== s.sessionId && (m.to_spec === 'all' || (m.to_spec.length >= 6 && s.sessionId.startsWith(m.to_spec))
+    || m.to_spec === 'repo:' + rs.repo || m.to_spec.toLowerCase() === 'host:' + String(rs.host || '').toLowerCase()
+    || (m.link && room.links.some(l => l.name === m.link && l.sessions.includes(s.sessionId))));
+  return room.messages.filter(mine).slice(0, n).reverse();
+}
+const msgLine = (room, m) => `#${m.id} ${m.kind} ${roomWho(room, m.sender, m)} → ${m.link ? 'link:' + m.link : roomWho(room, m.to_spec)}: ${m.body}`;
+
 // links and their recent messages, from the room server
 function renderRoom() {
   const el = document.getElementById('sroom'), room = live.room;
   if (!room) { el.innerHTML = '<h3>room</h3><div class="empty">Room server not configured or not reachable (~/.config/switchboard/room.json).</div>'; return; }
   const sess = Object.fromEntries(room.sessions.map(x => [x.id, x]));
-  const who = id => { const x = sess[id]; return x ? `${x.name || id.slice(0, 8)}@${x.host}` : id; };
-  const msgHtml = (m, to) => `<div class="msg ${m.kind}"><span class="w">#${m.id} ${sinceTxt(m.ts)}</span> <span class="k">${esc(m.kind)}</span> ${esc(who(m.sender))}${to ? ' → ' + esc(to) : ''}${m.reply_to ? ` <span class="w">re #${m.reply_to}</span>` : ''}: ${esc(m.body)}</div>`;
+  const who = id => roomWho(room, id);
+  const msgHtml = (m, to) => `<div class="msg ${m.kind}"><span class="w">#${m.id} ${sinceTxt(m.ts)}</span> <span class="k">${esc(m.kind)}</span> ${esc(roomWho(room, m.sender, m))}${to ? ' → ' + esc(to) : ''}${m.reply_to ? ` <span class="w">re #${m.reply_to}</span>` : ''}: ${esc(m.body)}</div>`;
   let h = `<h3>room · ${room.links.length} links · ${room.messages.length} recent messages</h3><div class="links">`;
   for (const l of room.links) {
     const msgs = room.messages.filter(m => m.link === l.name).slice(0, 12);
@@ -615,38 +704,54 @@ function renderRoom() {
       + `<br><i>${l.sessions.length} live session(s) in it now</i></div>`
       + (msgs.length ? `<div class="msgs">${msgs.map(m => msgHtml(m)).join('')}</div>` : '') + '</div>';
   }
+  // unread mail per recipient, live or not: an exited session will never read it
+  const unreadSess = Object.keys(room.unread).map(id => room.sessions.find(x => x.id === id)).filter(Boolean)
+    .sort((x, y) => (x.state === 'exited') - (y.state === 'exited'));
+  if (unreadSess.length) h += `<div class="lcard" style="border-left-color:#c9a7ff"><div class="ln">✉ unread</div><div class="lp">messages not yet read, by recipient</div><div class="msgs">`
+    + unreadSess.map(x => `<div class="msg"><b>${esc(roomWho(room, x.id))}</b> <span class="w">${esc(x.state)}${x.state === 'exited' ? ': it won\'t read these' : ''}</span>`
+      + unreadMsgs(room, { sessionId: x.id }).map(m => `<br>&nbsp;&nbsp;<span class="w">#${m.id} ${sinceTxt(m.ts)}</span> <span class="k">${esc(m.kind)}</span> from ${esc(roomWho(room, m.sender, m))} → ${esc(m.link ? 'link:' + m.link : roomWho(room, m.to_spec))}: ${esc(truncate(m.body, 160))}`).join('')
+      + '</div>').join('') + '</div></div>';
   const direct = room.messages.filter(m => !m.link).slice(0, 12);
   h += `<div class="lcard" style="border-left-color:#c9a7ff"><div class="ln">direct messages</div><div class="lp">session to session, outside links</div>`
-    + (direct.length ? `<div class="msgs">${direct.map(m => msgHtml(m, sess[m.to_spec] ? who(m.to_spec) : m.to_spec)).join('')}</div>` : '<div class="mem"><i>none yet</i></div>') + '</div>';
+    + (direct.length ? `<div class="msgs">${direct.map(m => msgHtml(m, roomWho(room, m.to_spec))).join('')}</div>` : '<div class="mem"><i>none yet</i></div>') + '</div>';
   el.innerHTML = h + '</div>';
 }
 
 // ---------- tasks tab ----------
-const tstate = { qa: {}, np: { p: '', t: '' }, linking: '', adding: null, open: new Set(), more: new Set(), view: localStorage.getItem('sb-tview') || 'yours', project: '', q: '', closed: localStorage.getItem('sb-tclosed') !== '0' };
-function reloadTasks() {
+const tstate = { ri: new Set(), qa: {}, np: { p: '', t: '' }, linking: '', hosting: '', adding: null, open: new Set(), more: new Set(), view: localStorage.getItem('sb-tview') || 'yours', project: '', q: '', closed: localStorage.getItem('sb-tclosed') !== '0' };
+function reloadTasks(force) {
   const sc = document.createElement('script');
   sc.src = 'tasks/tasks.js?' + Date.now();
-  sc.onload = () => { renderTasks(); sc.remove(); };
+  sc.onload = () => {   // rebuild the board only when the data changed (tasks.js is reloaded every 8 s)
+    sc.remove();
+    const sig = stableSig(window.TASKS);
+    if (force || sig !== tstate.sig) { tstate.sig = sig; renderTasks(); }
+  };
   sc.onerror = () => sc.remove();
   document.head.appendChild(sc);
 }
-window.tasksChanged = reloadTasks;   // cc-menubar calls this after running a tasks command
+window.tasksChanged = () => reloadTasks(true);   // cc-menubar calls this after running a tasks command
 async function taskAction(args) {
   if (EMBED) return BRIDGE.postMessage({ action: 'tasks', args });
   if (!SERVED) return;
   try {
     const r = await (await fetch('/api/tasks', { method: 'POST', body: JSON.stringify({ args }) })).json();
     if (!r.ok) alert(r.out);
-    else if (args[0] === 'send') alert(r.out);
+    else if (args[0] === 'send') alert(r.out);   // who got it, or where the new session runs
   } catch (e) { /* ignore */ }
-  reloadTasks();
-}
-function openFile(path) {
-  if (EMBED) return BRIDGE.postMessage({ action: 'open', path });
-  if (SERVED) fetch('/api/open', { method: 'POST', body: JSON.stringify({ path }) });
+  reloadTasks(true);   // always redraw after an action, even if it failed and the data is unchanged
 }
 const mdInline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>')
   .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" style="color:var(--accent)">$1</a>');
+const mdCode = t => mdInline(t).replace(/`([^`]+)`/g, '<code>$1</code>');
+// a repo TODO item, expanded: the lines indented under it (de-indented), and where it is
+function riDetail(i, f) {
+  const lines = i.detail || [], ind = Math.min(...lines.map(l => l.match(/^\s*/)[0].length));
+  return `<div class="rid">${lines.length ? `<div class="dl">${lines.map(l => mdCode(l.slice(ind))).join('\n')}</div>` : ''}`
+    + `<div class="fl">${esc(f.file)}:${i.line}${f.host ? ' on ' + esc(f.host) : ''}${i.section ? ' · ' + esc(i.section) : ''}`
+    + (SERVED ? ` <button class="small" data-newitem="${esc(JSON.stringify([f.repo, f.file, String(i.line), f.host || '']))}" title="a new Claude Code session on ${esc(f.host || 'Local')} (tmux agent-rc, Remote Control), in ${esc(f.repo)}, with this item as the first prompt">▶ Start a new session</button>` : '')
+    + '</div></div>';
+}
 function repoKey(r) { if (!r) return ''; if (repos[r]) return sup(r) === r ? r : sup(r); const top = r.split('/')[0]; return repos[top] ? top : r; }
 
 const todayKey = () => new Date().toLocaleDateString('sv');   // YYYY-MM-DD, local
@@ -666,7 +771,7 @@ function taskRow(t, R, opts = {}) {
   if (t.due && active) chip += `<span class="tc ${late ? 'late' : 'due'}" title="due ${t.due}">${dueLabel(t.due)}</span>`;
   if (active && t.review === 'skip' && !rv) chip += '<span class="tc pending" title="marked: no Claude review">no review</span>';
   else if (active) chip += !rv ? '<span class="tc pending">reviewing…</span>' : rv.error ? '<span class="tc err" title="' + esc(rv.error) + '">review failed</span>'
-    : `<span class="tc ${rv.clear ? 'clear' : 'unclear'}">${rv.clear ? '✓ clear' : '? unclear'}</span><span class="tc">${esc(rv.size || '')}</span>${rv.needs_gpu ? '<span class="tc gpu">GPU</span>' : ''}`;
+    : `<span class="tc ${rvClear(t, rv) ? 'clear' : 'unclear'}">${rvClear(t, rv) ? '✓ clear' : '? unclear'}</span><span class="tc">${esc(rv.size || '')}</span>${rv.needs_gpu ? '<span class="tc gpu">GPU</span>' : ''}`;
   if (t.state === 'done' && t.done) chip += `<span class="tc due">${t.done.slice(5)}</span>`;
   let h = `<div class="ti${done || t.state === 'dropped' ? ' done' : ''}" data-tid="${t.id}"><span class="cb" data-act="toggle" title="${done ? 'reopen' : 'mark done'}"></span>`
     + `<span class="star${t.pri === 'high' ? ' on' : ''}" data-act="pri" title="high priority">${t.pri === 'high' ? '★' : '☆'}</span>`
@@ -682,42 +787,77 @@ function taskRow(t, R, opts = {}) {
   if (rv && !rv.error) {
     h += `<div class="tt">${esc(rv.title || '')}</div>`
       + (rv.questions || []).filter(q => !answered(q)).map(q => `<div class="q">? ${esc(q)}</div>`
-        + (SERVED && active ? `<form class="qa" data-q="${esc(q)}"><input id="qa-${t.id}-${esc(q.length + '-' + q.slice(0, 12).replace(/\W/g, ''))}" value="${esc(tstate.qa[t.id + '\n' + q] || '')}" placeholder="answer… (Enter saves it and reviews again)" autocomplete="off">`
-          + `<button type="button" class="small" data-act="yourcall" title="let the review pick a sensible default and state it">your call</button></form>` : '')).join('')
+        + (SERVED && active ? `<form class="qa" data-q="${esc(q)}"><input id="qa-${t.id}-${esc(q.length + '-' + q.slice(0, 12).replace(/\W/g, ''))}" value="${esc(tstate.qa[t.id + '\n' + q] || '')}" placeholder="answer… (Enter saves it)" autocomplete="off">`
+          + `<button type="button" class="small" data-act="yourcall" title="let Claude decide (a sensible default, stated as an assumption); text in the box goes along as your hint">your call</button></form>` : '')).join('')
       + `<pre>${esc(rv.proposal || '')}</pre>`
       + (rv.files && rv.files.length ? `<div class="fl">files: ${rv.files.map(esc).join(' · ')}</div>` : '')
       + (rv.needs_gpu ? `<div class="fl">needs a GPU: <code>ssh ${esc(rv.gpu_host || '')}</code></div>` : '');
   } else h += rv && rv.error ? 'Review failed: ' + esc(rv.error) : t.review === 'skip' ? 'No Claude review for this one (marked to skip).' : 'Claude is reviewing this task…';
-  h += `<div class="fl">${esc(t.project)}${repo ? ' · repo ' + esc(repo) : ''}${t.added ? ' · added ' + t.added : ''}${t.since && t.state === 'doing' ? ' · doing since ' + t.since : ''}${t.done ? ' · closed ' + t.done : ''}</div>`;
+  h += `<div class="fl">${esc(t.project)}${repo ? ' · repo ' + esc(repo) : ''}${t.host ? ' on ' + esc(t.host) : ''}${t.added ? ' · added ' + t.added : ''}${t.since && t.state === 'doing' ? ' · doing since ' + t.since : ''}${t.done ? ' · closed ' + t.done : ''}</div>`;
   h += `<div class="btns">`
     + (active ? `<button class="small" data-act="${t.state === 'doing' ? 'pause' : 'start'}">${t.state === 'doing' ? 'Pause' : 'Start'}</button>` : '')
     + `<label class="fl">due <input type="date" data-act="due" value="${t.due || ''}"></label>`
     + `<select data-act="move" title="move to project">${projects.map(p => `<option${p === t.project ? ' selected' : ''}>${esc(p)}</option>`).join('')}<option value="__new">new project…</option></select>`
     + `<button class="small" data-act="edit">Edit text</button>`
-    + `<button class="small" data-act="send" ${repo ? '' : 'disabled'}>Send to ${esc(repo || 'repo')} sessions</button>`
+    + sendMenu(t)
     + `<button class="small" data-act="rereview">${rv ? 'Review again' : 'Review now'}</button>`
-    + `<button class="small" data-act="skip" title="tasks marked to skip are never reviewed automatically">${t.review === 'skip' ? 'Allow auto review' : 'Skip review'}</button>`
     + (t.state === 'dropped' ? '' : `<button class="small danger" data-act="drop">Drop</button>`) + '</div></div>';
   return h;
 }
 
+// "Send to…": the live sessions of the task's repo (room state joined with cc-menubar's status), idle ones first
+function sendTargets(t) {
+  if (!t.repo || !live.room) return [];
+  const rs = (live.room.sessions || []).filter(s => s.state === 'live' && !s.id.startsWith('human:'));
+  let mine = rs.filter(s => s.repo === t.repo);
+  if (!mine.length) mine = rs.filter(s => s.repo === t.repo.split('/')[0]);
+  const snap = {}; for (const s of (live.snap && live.snap.sessions) || []) snap[s.sessionId] = s;
+  const rank = { idle: 0, wait: 1, work: 2 };
+  return mine.map(s => ({ ...s, kind: snap[s.id] ? kindOf(snap[s.id].status) : '', label: (snap[s.id] && snap[s.id].name) || s.name || s.id.slice(0, 8) }))
+    .sort((a, b) => (rank[a.kind] ?? 3) - (rank[b.kind] ?? 3) || b.last_seen - a.last_seen);
+}
+function sendMenu(t) {
+  const ts = sendTargets(t), word = { idle: 'idle', wait: 'waiting for you', work: 'working' };
+  if (!t.repo) return '<button class="small" disabled>Send to sessions</button>';
+  return `<select data-act="sendto" title="start a new session on it, or post it to a live one through the room"><option value="">Send to…</option>`
+    + `<option value="new">▶ a new session on ${esc(t.host || 'Local')}</option>`
+    + ts.map(s => `<option value="${esc(s.id)}">${esc(s.label)}@${esc(s.host)} · ${word[s.kind] || 'status unknown'}${(s.polling || []).some(p => p.startsWith('listen')) ? ' · listening' : ''}</option>`).join('')
+    + (ts.length > 1 ? `<option value="all">all ${ts.length} (notice only)</option>` : '') + '</select>';
+}
 // the repo next to a project's name in "Yours": click it to pick another one (tasks.py edit <id> repo=…)
-function repoLabel(p, repo) {
+function repoLabel(p, repo, host) {
   if (tstate.linking === p) {
-    const ids = Object.keys(repos).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    const there = (window.TASKS.host_repos || {})[host] || [];   // repos checked out on the project's host
+    const ids = [...new Set([...Object.keys(repos), ...(window.TASKS.local_repos || []), ...there])].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
     if (repo && !ids.includes(repo)) ids.unshift(repo);
     return `<select class="prepo" data-proj="${esc(p)}"><option value="">no repo</option>`
       + ids.map(r => `<option${r === repo ? ' selected' : ''}>${esc(r)}</option>`).join('') + '<option value="__other">other folder…</option></select>';
   }
   return `<span class="pgr lk${repo ? '' : ' none'}" data-link="${esc(p)}" title="${repo ? 'repo: ' + esc(repo) + '. Click to change' : 'Click to link a repo'}">${repo ? '· ' + esc(repo) : '+ repo'}</span>`;
 }
+// the host a project's repo is worked on (tasks.py edit <id> host=…): its TODO files are read there and reviews run there
+function hostLabel(p, repo, host) {
+  const hs = (window.TASKS.hosts || []);
+  if (!repo || hs.length < 2) return '';
+  if (tstate.hosting === p)
+    return `<select class="phost" data-proj="${esc(p)}">` + hs.map((h, i) => `<option value="${i ? esc(h) : ''}"${(host || '') === (i ? h : '') ? ' selected' : ''}>${esc(h)}</option>`).join('') + '</select>';
+  return `<span class="pgr lk ho${host ? '' : ' none'}" data-hostp="${esc(p)}" title="${host ? `tracks ${esc(repo)} on ${esc(host)}: TODO files are read there and reviews run there. Click to change` : 'tracks the local copy. Click to track the repo on another host'}">@ ${esc(host || hs[0])}</span>`;
+}
 // "+" on a project's sub title opens an inline input that adds a task to that project (tstate.adding = { p, sec, v })
 const addBtn = (p, sec) => `<span class="padd" data-add="${esc(p)}" data-sec="${sec}" title="add a task to ${esc(p)}">+</span>`;
 const addForm = (p, sec) => tstate.adding && tstate.adding.p === p && tstate.adding.sec === sec
   ? `<form class="tnew"><input class="tnewi" value="${esc(tstate.adding.v)}" placeholder="new task in ${esc(p)}… (Enter adds, Esc cancels; “! ” = high priority, “- ” = no review)" autocomplete="off"></form>` : '';
+// repos a new project can be named after: [name, ''] for this machine's, [name, 'RTX, MS'] for ones only other hosts have
+function repoChoices() {
+  const here = new Set([...Object.keys(repos), ...((window.TASKS && window.TASKS.local_repos) || [])]), there = {};
+  for (const [h, list] of Object.entries((window.TASKS && window.TASKS.host_repos) || {}))
+    for (const r of list) if (!here.has(r)) (there[r] ||= []).push(h);
+  return [...[...here].map(r => [r, '']), ...Object.entries(there).map(([r, hs]) => [r, hs.join(', ')])]
+    .sort((a, b) => a[0].toLowerCase().localeCompare(b[0].toLowerCase()));
+}
 // at the bottom of the board: a new project and its first task (an existing project name adds to it)
 const newProjForm = () => `<div class="tnp">new project<input id="npp" list="nprepos" value="${esc(tstate.np.p)}" placeholder="name (a repo name links it)" autocomplete="off">`
-  + `<datalist id="nprepos">${Object.keys(repos).sort().map(r => `<option value="${esc(r)}">`).join('')}</datalist>`
+  + `<datalist id="nprepos">${repoChoices().map(([r, where]) => `<option value="${esc(r)}"${where ? ` label="on ${esc(where)}"` : ''}>`).join('')}</datalist>`
   + `<input id="npt" value="${esc(tstate.np.t)}" placeholder="first task… (Enter adds; “! ” = high priority, “- ” = no review)" autocomplete="off"></div>`;
 function renderTasks() {
   // a refresh (every 8s) rebuilds the board: keep focus and the cursor in whichever text box had them
@@ -748,14 +888,14 @@ function renderTasksInner() {
   // project cards: your projects first (file order), then repos that only have TODO files
   const cards = [];
   const byKey = {};
-  const card = (key, name, repo) => byKey[key] || (byKey[key] = cards[cards.push({ key, name, repo, tasks: [], files: [] }) - 1]);
-  for (const t of mine) card(repoKey(t.repo) || 'p:' + t.project, t.project, repoKey(t.repo)).tasks.push(t);
+  const card = (key, name, repo) => byKey[key] || (byKey[key] = cards[cards.push({ key, name, repo, tasks: [], files: [], host: '' }) - 1]);
+  for (const t of mine.filter(t => t.state === 'open' || t.state === 'doing')) { const c = card(repoKey(t.repo) || 'p:' + t.project, t.project, repoKey(t.repo)); c.tasks.push(t); c.host ||= t.host || ''; }
   for (const f of T.todos) { const k = repoKey(f.repo); card(k, k, k).files.push(f); }
   let h = '';
   for (const c of cards) {
     const sess = live.byRepo ? Object.entries(live.byRepo).filter(([r]) => repoKey(r) === c.key).flatMap(([, ss]) => ss) : [];
     const kindCol = { idle: 'var(--s-idle)', work: 'var(--s-work)', wait: 'var(--s-wait)' };
-    h += `<div class="pcard"><div class="ph"><span class="pn">${esc(c.name)}</span>${c.repo && c.repo !== c.name ? `<span class="pr" data-goto="${esc(c.repo)}">${esc(c.repo)}</span>` : ''}`
+    h += `<div class="pcard"><div class="ph"><span class="pn">${esc(c.name)}</span>${c.repo && c.repo !== c.name ? `<span class="pr" data-goto="${esc(c.repo)}">${esc(c.repo)}</span>` : ''}${c.host ? `<span class="ho" title="TODO files read on ${esc(c.host)}, reviews run there">@ ${esc(c.host)}</span>` : ''}`
       + `<span class="sq">${sess.map(s => `<i style="background:${kindCol[kindOf(s.status)]}" title="${esc(sessTip(s))}"></i>`).join('')}</span></div>`;
     if (c.tasks.length) {
       h += `<div class="sub">yours${addBtn(c.name, 'b')}</div>` + addForm(c.name, 'b');
@@ -766,15 +906,28 @@ function renderTasksInner() {
       const n = s => f.items.filter(i => i.state === s).length;
       const fkey = f.repo + '/' + f.file, showAll = tstate.more.has(fkey);
       h += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open · ${n('done')} done</span>`
+        + (f.host ? `<span class="ho" title="read from ${esc(f.host)}">@ ${esc(f.host)}</span>` : '')
+        + (f.error ? `<span class="fmt" title="${esc(f.error)}">⚠ local copy</span>` : '')
         + (f.format !== 'board' ? `<span class="fmt" title="not in TODO_FORMAT.md's shape">${f.format === 'prose' ? 'prose: no items found' : 'table, not a checkbox board'}</span>` : '') + '</div>';
-      for (const i of (showAll ? act : act.slice(0, 6)))
-        h += `<div class="ri" data-path="${esc(f.path)}" title="${esc(i.text)}\n${esc(f.file)}:${i.line}  (click to open the file)"><span class="st ${i.state}">${i.state === 'doing' ? '◐' : '○'}</span><span class="t">${esc(i.text)}</span><span class="sec">${esc(i.section)}</span></div>`;
+      for (const i of (showAll ? act : act.slice(0, 6))) {
+        const key = fkey + ':' + i.line, on = tstate.ri.has(key);
+        h += `<div class="ri${on ? ' on' : ''}" data-ri="${esc(key)}" title="${on ? 'click to fold' : 'click for details'}"><span class="st ${i.state}">${i.state === 'doing' ? '◐' : '○'}</span><span class="t">${on ? mdCode(i.md || i.text) : esc(i.text)}</span><span class="sec">${esc(i.section)}</span></div>`;
+        if (on) h += riDetail(i, f);
+      }
       if (act.length > 6) h += `<div class="more" data-more="${esc(fkey)}">${showAll ? 'show fewer' : `+${act.length - 6} more`}</div>`;
     }
     h += '</div>';
   }
   grid.innerHTML = (h || '<div class="empty">No tasks and no TODO files found.</div>') + newProjForm();
+  masonry();
 }
+// Repo boards: cards keep their own height instead of stretching to the tallest card in their row
+function masonry() {
+  const grid = document.getElementById('tgrid');
+  if (grid.classList.contains('yours')) return;
+  for (const el of grid.children) el.style.gridRowEnd = 'span ' + Math.ceil((el.getBoundingClientRect().height + 14) / 2);
+}
+addEventListener('resize', masonry);
 
 // "Yours": every task you wrote, in one list across projects
 function renderYours(T, R, grid) {
@@ -805,7 +958,7 @@ function renderYours(T, R, grid) {
   const groups = list => order.map(p => [p, list.filter(t => t.project === p)]).filter(([, l]) => l.length);
   const sec = (title, list, empty) => `<div class="ysec"><div class="sub">${title} · ${list.length}</div>`
     + (groups(list).map(([p, l]) => `<div class="pg"><div class="pgh"><span data-pf="${esc(p)}">${esc(p)}</span>`
-      + repoLabel(p, l[0].repo) + `<span class="pgn">${l.length}</span>${addBtn(p, title)}</div>`
+      + repoLabel(p, l[0].repo, l[0].host) + hostLabel(p, l[0].repo, l[0].host) + `<span class="pgn">${l.length}</span>${addBtn(p, title)}</div>`
       + addForm(p, title) + l.map(t => taskRow(t, R)).join('') + '</div>').join('')
       || `<div class="fl" style="font:11.5px var(--mono);color:var(--muted)">${empty}</div>`) + '</div>';
   h += `<div class="ycols${tstate.closed ? '' : ' one'}"><div class="ymain">`;
@@ -839,11 +992,17 @@ function renderYours(T, R, grid) {
 }
 
 document.getElementById('tgrid').addEventListener('click', ev => {
-  const a = ev.target.closest('[data-act],[data-more],[data-path],[data-goto],[data-pf],[data-jump],[data-add],[data-link]'); if (!a) return;
+  const a = ev.target.closest('[data-newitem],[data-act],[data-more],[data-ri],[data-goto],[data-pf],[data-jump],[data-add],[data-link],[data-hostp]'); if (!a) return;
+  if (a.dataset.hostp !== undefined) {
+    if (!SERVED) return alert('Choosing a host needs cc-menubar\'s board or serve.py.');
+    tstate.hosting = a.dataset.hostp; renderTasks();
+    const s = document.querySelector('#tgrid select.phost'); if (s) { s.focus(); try { s.showPicker?.(); } catch (e) { /* needs a real click */ } }
+    return;
+  }
   if (a.dataset.link !== undefined) {
     if (!SERVED) return alert('Linking a repo needs cc-menubar\'s board or serve.py.');
     tstate.linking = a.dataset.link; renderTasks();
-    const s = document.querySelector('#tgrid select.prepo'); if (s) { s.focus(); s.showPicker?.(); }
+    const s = document.querySelector('#tgrid select.prepo'); if (s) { s.focus(); try { s.showPicker?.(); } catch (e) { /* needs a real click */ } }
     return;
   }
   if (a.dataset.add !== undefined) {
@@ -856,12 +1015,18 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   if (a.dataset.pf !== undefined) { tstate.project = tstate.project === a.dataset.pf ? '' : a.dataset.pf; return renderTasks(); }
   if (a.dataset.jump) { tstate.open.add(a.dataset.jump); renderTasks(); document.querySelector(`.ti[data-tid="${a.dataset.jump}"]`)?.scrollIntoView({ block: 'center' }); return; }
   if (a.dataset.more) { tstate.more.has(a.dataset.more) ? tstate.more.delete(a.dataset.more) : tstate.more.add(a.dataset.more); return renderTasks(); }
-  if (a.dataset.path) return openFile(a.dataset.path);
+  if (a.dataset.newitem) {
+    const [repo, file, line, host] = JSON.parse(a.dataset.newitem);
+    if (confirm(`Start a new Claude Code session on ${host || 'Local'} in ${repo}, with ${file}:${line} as the first prompt?\n\nIt opens in the background in tmux session agent-rc with Remote Control on, and shows in Sessions. It is told to move the item to In progress and then Done.`))
+      taskAction(['send', 'item', repo, file, line, host]);
+    return;
+  }
+  if (a.dataset.ri) { tstate.ri.has(a.dataset.ri) ? tstate.ri.delete(a.dataset.ri) : tstate.ri.add(a.dataset.ri); return renderTasks(); }
   const id = a.dataset.tid || a.closest('[data-tid]')?.dataset.tid || a.closest('.tdet')?.previousElementSibling?.dataset.tid;
   const t = window.TASKS.tasks.find(x => x.id === id); if (!t) return;
   const act = a.dataset.act;
   if (act === 'expand') { tstate.open.has(id) ? tstate.open.delete(id) : tstate.open.add(id); return renderTasks(); }
-  if (act === 'due' || act === 'move') return;   // handled on change
+  if (act === 'due' || act === 'move' || act === 'sendto') return;   // handled on change
   if (!SERVED) return;
   const set = (state) => {
     const before = t.state; t.state = state; renderTasks(); taskAction(['set', id, state]);
@@ -870,21 +1035,25 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   if (act === 'toggle') set(t.state === 'done' || t.state === 'dropped' ? 'open' : 'done');
   if (act === 'start') set('doing');
   if (act === 'pause') set('open');
-  if (act === 'yourcall') return answerQ(t, a.closest('form.qa').dataset.q, 'your call');
+  if (act === 'yourcall') {   // anything typed in the box goes along as a hint: "your call: <hint>"
+    const f = a.closest('form.qa'), hint = f.querySelector('input').value.trim();
+    return answerQ(t, f.dataset.q, 'your call' + (hint ? ': ' + hint : ''));
+  }
   if (act === 'unanswer') { const x = (t.answers || [])[+a.dataset.qi]; if (x) answerQ(t, x.q, ''); return; }
-  if (act === 'skip') { t.review = t.review === 'skip' ? '' : 'skip'; renderTasks(); taskAction(['edit', id, 'review=' + t.review]); }
   if (act === 'pri') { t.pri = t.pri === 'high' ? '' : 'high'; renderTasks(); taskAction(['edit', id, 'pri=' + t.pri]); }
   if (act === 'edit') { const v = prompt('Task text:', t.text); if (v && v.trim() && v.trim() !== t.text) { t.text = v.trim(); renderTasks(); taskAction(['edit', id, 'text=' + t.text]); } }
   if (act === 'drop' && confirm('Drop this task? (it stays in tasks.md as [-])')) set('dropped');
   if (act === 'rereview') { delete window.TASKS.reviews[id]; renderTasks(); taskAction(['review', id]); }
-  if (act === 'send' && confirm('Send this task and its proposal to the live sessions of this repo?')) taskAction(['send', id]);
 });
-// answering a review question: tasks.py edit <id> q=… a=… saves it under the task in tasks.md and reviews it again
+// answering a review question: tasks.py edit <id> q=… a=… saves it under the task in tasks.md (no new review: the
+// answers go along with Send to…, and the session settles the rest; Review now still re-reviews with them)
+// a review counts as clear once you have answered each of its questions
+const normQ = q => q.replace(/→/g, '->').split(/\s+/).join(' ').trim();
+function rvClear(t, rv) { return rv.clear || (rv.questions || []).every(q => (t.answers || []).some(x => x.q === normQ(q))); }
 function answerQ(t, q, v) {
   delete tstate.qa[t.id + '\n' + q];   // the draft is keyed by the question as the review wrote it
   q = q.replace(/→/g, '->').split(/\s+/).join(' ').trim(); v = v.split(/\s+/).join(' ').trim();   // as tasks.py stores them
   t.answers = (t.answers || []).filter(x => x.q !== q).concat(v ? [{ q, a: v }] : []);
-  if (v) delete window.TASKS.reviews[t.id];   // shows "reviewing…" until the new review lands
   renderTasks(); taskAction(['edit', t.id, 'q=' + q, 'a=' + v]);
 }
 let toastTimer;
@@ -906,9 +1075,25 @@ document.getElementById('tgrid').addEventListener('change', ev => {
     renderTasks(); taskAction(['edit', t.id, 'repo=' + r]);
     return;
   }
+  if (a.classList.contains('phost')) {
+    const p = a.dataset.proj, t = window.TASKS.tasks.find(x => x.project === p);
+    tstate.hosting = '';
+    if (!t) return renderTasks();
+    for (const x of window.TASKS.tasks) if (x.project === p) x.host = a.value;
+    renderTasks(); taskAction(['edit', t.id, 'host=' + a.value]);
+    return;
+  }
   if (a.id === 'tclosed') { tstate.closed = a.checked; localStorage.setItem('sb-tclosed', a.checked ? '1' : '0'); return renderTasks(); }
   const id = a.closest('.tdet')?.previousElementSibling?.dataset.tid, t = window.TASKS.tasks.find(x => x.id === id);
   if (!t || !SERVED) return;
+  if (a.dataset.act === 'sendto' && a.value) {
+    const lbl = a.selectedOptions[0].text, to = a.value; a.value = '';
+    if (confirm(to === 'all' ? `Post this task as a notice to ${lbl.replace(' (notice only)', '')} live sessions of ${t.repo}?`
+      : to === 'new' ? `Start a new Claude Code session on ${t.host || 'Local'} in ${t.repo}, with this task and its proposal as the first prompt?\n\nIt opens in the background in tmux session agent-rc with Remote Control on, like TermiConnect's own, and shows in Sessions. The task is marked doing.`
+      : `Send this task to ${lbl.split(' · ')[0]}?\n\nIt arrives as a question, so the session handles it and replies; a listening idle session wakes up.`))
+      taskAction(['send', id, to]);
+    return;
+  }
   if (a.dataset.act === 'due') { t.due = a.value; renderTasks(); taskAction(['edit', id, 'due=' + a.value]); }
   if (a.dataset.act === 'move') {
     let p = a.value;
@@ -941,9 +1126,11 @@ document.getElementById('tgrid').addEventListener('submit', ev => {
 });
 document.getElementById('tgrid').addEventListener('focusout', ev => {
   if (ev.target.classList?.contains('prepo') && tstate.linking) setTimeout(() => { if (tstate.linking && !document.activeElement?.classList.contains('prepo')) { tstate.linking = ''; renderTasks(); } }, 150);
+  if (ev.target.classList?.contains('phost') && tstate.hosting) setTimeout(() => { if (tstate.hosting && !document.activeElement?.classList.contains('phost')) { tstate.hosting = ''; renderTasks(); } }, 150);
 });
 document.getElementById('tgrid').addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && ev.target.classList.contains('prepo')) { tstate.linking = ''; renderTasks(); }
+  if (ev.key === 'Escape' && ev.target.classList.contains('phost')) { tstate.hosting = ''; renderTasks(); }
   if (ev.key === 'Enter' && (ev.target.id === 'npp' || ev.target.id === 'npt') && !ev.isComposing) {   // two inputs: no implicit submit, so Enter is handled here
     ev.preventDefault();
     if (!SERVED) return alert('Adding needs cc-menubar\'s board or serve.py.');
@@ -1075,7 +1262,7 @@ function fit() {
   const ids = Object.keys(boxes); if (!ids.length) return;
   const x0 = Math.min(...ids.map(i => boxes[i].x)) - 30, y0 = Math.min(...ids.map(i => boxes[i].y)) - 50;
   const x1 = Math.max(...ids.map(i => boxes[i].x + W)) + 70, y1 = Math.max(...ids.map(i => boxes[i].y + boxes[i].h)) + 30;
-  const left = 272, availW = innerWidth - left - 16, availH = innerHeight - 76;
+  const left = document.body.classList.contains('side-hidden') ? 16 : 272, availW = innerWidth - left - 16, availH = innerHeight - 76;
   view.k = Math.min(1.2, availW / (x1 - x0), availH / (y1 - y0));
   view.x = left + (availW - (x1 - x0) * view.k) / 2 - x0 * view.k;
   view.y = 56 + (availH - (y1 - y0) * view.k) / 2 - y0 * view.k;
@@ -1154,6 +1341,7 @@ svg.addEventListener('wheel', ev => { ev.preventDefault();
 addEventListener('keydown', ev => {
   if (ev.target.tagName === 'INPUT') return;
   if (ev.key === 'Escape') select(null);
+  if (ev.key === '[' && !document.body.className.match(/tab-(sessions|tasks)/)) toggleSide();
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && state.selected) removeRepo(state.selected);
 });
 function removeRepo(id) { setExcluded(id, true); status(`Removed ${id}. Restore it from the left panel.`); }
@@ -1228,6 +1416,12 @@ document.getElementById('search').oninput = ev => { state.query = ev.target.valu
 document.getElementById('unlock').onchange = ev => { state.unlocked = ev.target.checked;
   status(state.unlocked ? 'Drag a card (or a system box) to move it; the position is saved.' : 'Layout locked.'); };
 document.getElementById('fitBtn').onclick = fit;
+function toggleSide(hide = !document.body.classList.contains('side-hidden')) {
+  document.body.classList.toggle('side-hidden', hide); localStorage.setItem('sb-side-hidden', hide ? '1' : '0');
+}
+toggleSide(localStorage.getItem('sb-side-hidden') === '1');
+document.getElementById('sideHide').onclick = () => toggleSide(true);
+document.getElementById('sideShow').onclick = () => toggleSide(false);
 document.getElementById('tidy').onclick = async () => {
   if (!SERVED) return status('Tidy needs the local server: python3 serve.py (or run scan.py --relayout).', true);
   if (!confirm('Recompute the whole layout? Cards you moved by hand will be repositioned.')) return;
@@ -1291,7 +1485,7 @@ sgrid.addEventListener('dragover', ev => {
   if (!c.classList.contains('drop')) { clearDrop(); c.classList.add('drop'); }
 });
 sgrid.addEventListener('dragleave', ev => { if (!sgrid.contains(ev.relatedTarget)) clearDrop(); });
-sgrid.addEventListener('dragend', () => { live.drag = null; clearDrop(); });
+sgrid.addEventListener('dragend', () => { live.drag = null; live.ssig = ''; clearDrop(); });   // next poll redraws what changed mid-drag
 sgrid.addEventListener('drop', async ev => {
   const c = dropCol(ev), d = live.drag; live.drag = null; clearDrop();
   if (!c) return;

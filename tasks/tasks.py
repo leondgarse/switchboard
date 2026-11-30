@@ -5,16 +5,23 @@
   tasks.py add "<project>" "<task text>"    add one task (then reviews it in the background)
   tasks.py set <id> open|doing|done|dropped change a task's state
   tasks.py edit <id> key=value …            change text=, project=, pri=high|"", review=skip|"" or due=YYYY-MM-DD|""
-                                            (q=<question> a=<answer>|"" answers a review question, then re-reviews)
+                                            (q=<question> a=<answer>|"" answers a review question; no new review)
                                             (repo=<folder under ~/workspace>|"" relinks the task's whole project)
+                                            (host=<cc-menubar host, e.g. RTX>|"" tracks the project's repo on that host)
   (add: start the text with "! " for high priority, "- " to skip the review; both work: "! - text")
+  tasks.py send <id> [<session id>|all|new] post a task to one live session of its repo (as an ask), to all of them,
+                                            or to a new session (a tmux window on the task's host, in its repo)
+  tasks.py send item <repo> <file> <line> [<host>]   a new session for one item of a repo's TODO file
   tasks.py review [<id>…] [--all]           ask Claude whether new tasks are clear + for a short proposal
   tasks.py collect                          read tasks.md and the repos' TODO.md files into tasks.js
 
 Reviews run `claude -p` locally in the task's repo, with read-only tools (Read, Grep, Glob) and the room hooks
 off. Results are kept in reviews.json, not in tasks.md. Python 3.9+, stdlib only.
+
+A project can track its repo on another host (`## RSTN · repo: rstn_local · host: RTX`, hosts from cc-menubar's config):
+its TODO files are then read from ~/workspace/<repo> on that host over SSH, and its reviews run `claude -p` there.
 """
-import csv, hashlib, json, os, re, subprocess, sys, time
+import csv, hashlib, json, os, re, shlex, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -22,6 +29,10 @@ HERE = Path(__file__).resolve().parent
 ROOT_DIR = HERE.parent
 TASKS_MD, REVIEWS, OUT_JS = HERE / "tasks.md", HERE / "reviews.json", HERE / "tasks.js"
 WORKSPACE = Path(os.path.expanduser("~/workspace"))
+HOSTS_CONFIG = Path(os.path.expanduser("~/.config/cc-menubar/config.json"))
+REMOTE_CACHE = Path(os.path.expanduser("~/.cache/switchboard/todos"))   # per host: last TODO read, repo list
+REMOTE_TTL = 60   # seconds a host's TODO files are reused before collect asks it again
+SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 GPU_HOST = "gwwang@micl-loyccws3.dynip.ntu.edu.sg"   # where work that needs a GPU runs
 STATES = {" ": "open", "~": "doing", "x": "done", "X": "done", "-": "dropped"}
 MARK = {v: k for k, v in STATES.items() if k != "X"}
@@ -38,6 +49,16 @@ TASK_PROJECTS = {"claude task board and chatting room": "switchboard",
 HEAD_RE = re.compile(r"^##\s+(.+?)\s*$")
 ANSWER_RE = re.compile(r"^\s+- \?\s+(.+?)\s+→\s+(.+?)\s*$")   # under an item: "  - ? question → answer"
 YOUR_CALL = "your call"
+
+
+def show_answer(a, review=False):
+    """An answer as a prompt states it. "your call" (optionally "your call: <hint>") leaves the decision to Claude."""
+    if a != YOUR_CALL and not a.startswith(YOUR_CALL + ":"):
+        return a
+    hint = a[len(YOUR_CALL) + 1:].strip()
+    s = ("(owner: your call; pick a sensible default and state it as an assumption)" if review else
+         "left to you: keep the proposal's assumption (or a sensible default) and say which you took")
+    return s + (f"; the owner's hint: {hint}" if hint else "")
 ITEM_RE = re.compile(r"^- \[([ ~xX-])\]\s+(.*?)\s*(?:<!--\s*t:(\w+)((?:\s+\w+:\S+)*)\s*-->)?\s*$")
 META = ("pri", "review", "due", "added", "since", "done")   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
 
@@ -48,16 +69,17 @@ def tid(project, text):
 
 # ---- tasks.md ----------------------------------------------------------------------------------------------
 def load_tasks():
-    """[{id, project, repo, state, text, line}] in file order. Project headings: `## Name` or `## Name · repo: id`."""
-    out, project, repo = [], "General", ""
+    """[{id, project, repo, host, state, text, line}] in file order.
+    Project headings: `## Name`, `## Name · repo: id`, `## Name · repo: id · host: RTX`."""
+    out, project, repo, host = [], "General", "", ""
     if not TASKS_MD.exists():
         return out
     for i, line in enumerate(TASKS_MD.read_text().splitlines(), 1):
         m = HEAD_RE.match(line)
         if m:
-            name = m.group(1)
-            project, _, r = name.partition(" · repo: ")
-            project, repo = project.strip(), r.strip()
+            project, *tags = m.group(1).split(" · ")
+            kv = dict(t.split(": ", 1) for t in tags if ": " in t)
+            project, repo, host = project.strip(), kv.get("repo", "").strip(), kv.get("host", "").strip()
             continue
         if line[:1] in (" ", "\t") and line.strip() and out:   # indented under the item above
             m = ANSWER_RE.match(line)
@@ -70,7 +92,7 @@ def load_tasks():
         if m:
             text = m.group(2)
             meta = dict(kv.split(":", 1) for kv in (m.group(4) or "").split())
-            out.append({"id": m.group(3) or tid(project, text), "project": project, "repo": repo,
+            out.append({"id": m.group(3) or tid(project, text), "project": project, "repo": repo, "host": host,
                         "state": STATES[m.group(1)], "text": text, "line": i, "answers": [], "notes": [],
                         **{k: meta.get(k, "") for k in META}})
     return out
@@ -79,14 +101,14 @@ def load_tasks():
 def write_tasks(tasks):
     order = []
     for t in tasks:
-        if (t["project"], t["repo"]) not in order:
-            order.append((t["project"], t["repo"]))
+        if (t["project"], t["repo"], t.get("host", "")) not in order:
+            order.append((t["project"], t["repo"], t.get("host", "")))
     lines = ["# Tasks", "",
              "Your own task list, by project. Edit here or in the Tasks tab; format: TODO_FORMAT.md.", ""]
-    for project, repo in order:
-        lines.append(f"## {project}" + (f" · repo: {repo}" if repo else ""))
+    for project, repo, host in order:
+        lines.append(f"## {project}" + (f" · repo: {repo}" if repo else "") + (f" · host: {host}" if host else ""))
         for t in tasks:
-            if (t["project"], t["repo"]) == (project, repo):
+            if (t["project"], t["repo"], t.get("host", "")) == (project, repo, host):
                 meta = "".join(f" {k}:{t[k]}" for k in META if t.get(k))
                 lines.append(f"- [{MARK[t['state']]}] {t['text']} <!-- t:{t['id']}{meta} -->")
                 lines += t.get("notes", []) + [f"  - ? {x['q']} → {x['a']}" for x in t.get("answers", [])]
@@ -104,7 +126,78 @@ def repo_for(project, tasks):
         repo = PROJECT_REPOS.get(project.lower(), "")
     if not repo and (WORKSPACE / project / ".git").exists():   # a project named after a repo links to it
         repo = project
+    if not repo and project and not any(t["project"] == project for t in tasks) \
+            and any(target and project in host_repos(h) for h, target in hosts().items()):
+        repo = project   # ... also one checked out only on another host (host_for picks that host)
     return repo
+
+
+def host_for(project, tasks):
+    """An existing project's host; a new project named after a repo that only another host has gets that host."""
+    if any(t["project"] == project for t in tasks):
+        return next(t.get("host", "") for t in tasks if t["project"] == project)
+    if not project or PROJECT_REPOS.get(project.lower()) or (WORKSPACE / project / ".git").exists():
+        return ""
+    return next((h for h, target in hosts().items() if target and project in host_repos(h)), "")
+
+
+def hosts():
+    """{name: ssh target or None} from cc-menubar's config; the local machine is None."""
+    try:
+        return {h["name"]: h.get("ssh") for h in json.loads(HOSTS_CONFIG.read_text()).get("hosts", []) if h.get("name")}
+    except (OSError, ValueError):
+        return {"Local": None}
+
+
+def repo_exists(rel, host=""):
+    """A folder under ~/workspace here, or on the project's host (a repo may only be checked out there)."""
+    if rel.startswith("/") or ".." in Path(rel).parts:
+        return False
+    if (WORKSPACE / rel).is_dir():
+        return True
+    target = ssh_target(host)
+    if not target:
+        return False
+    try:
+        return subprocess.run(["/usr/bin/ssh"] + SSH_OPTS + [target, "test -d \"$HOME/workspace/\"" + shlex.quote(rel)],
+                              capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+REPOS_TTL, REPOS_FAIL_TTL = 600, 120   # seconds a host's repo list is reused (and a failed listing before retrying)
+
+
+def host_repos(host, fetch=False):
+    """Repo folders under ~/workspace on a host (cached); with fetch, asks the host when the cache is stale."""
+    f = REMOTE_CACHE / host / "repos.json"
+    try:
+        c = json.loads(f.read_text())
+    except (OSError, ValueError):
+        c = {"ts": 0, "list": [], "ok": False}
+    if fetch and time.time() - c["ts"] > (REPOS_TTL if c.get("ok") else REPOS_FAIL_TTL) and ssh_target(host):
+        try:
+            r = subprocess.run(["/usr/bin/ssh"] + SSH_OPTS + [ssh_target(host), REPOS_LS], capture_output=True,
+                               text=True, timeout=20)
+            c = {"ts": time.time(), "list": r.stdout.split(), "ok": True} if r.returncode == 0 else dict(c, ts=time.time(), ok=False)
+        except (OSError, subprocess.SubprocessError):
+            c = dict(c, ts=time.time(), ok=False)
+        save_host_repos(host, c)
+    return c["list"]
+
+
+REPOS_LS = 'for d in "$HOME"/workspace/*/.git; do [ -e "$d" ] && basename "$(dirname "$d")"; done; true'
+
+
+def save_host_repos(host, c):
+    f = REMOTE_CACHE / host / "repos.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(c))
+
+
+def ssh_target(host):
+    """The ssh target of a remote host, or None when it is this machine (or unknown)."""
+    return hosts().get(host) if host else None
 
 
 def add_task(project, text, repo=None):
@@ -116,7 +209,8 @@ def add_task(project, text, repo=None):
         text = text[2:].strip()
     if repo is None:
         repo = repo_for(project, tasks)
-    t = {"id": tid(project, text), "project": project, "repo": repo, "state": "open", "text": text,
+    t = {"id": tid(project, text), "project": project, "repo": repo, "host": host_for(project, tasks),
+         "state": "open", "text": text,
          "pri": pri, "review": skip, "due": "", "added": today(), "since": "", "done": "", "answers": [], "notes": []}
     if any(x["id"] == t["id"] for x in tasks):
         return None
@@ -144,14 +238,19 @@ def edit_task(t, tasks, changes):
         if k == "text" and v:
             t["text"] = v
         elif k == "project" and v and v != t["project"]:
-            t["project"], t["repo"] = v, repo_for(v, [x for x in tasks if x is not t])
+            rest = [x for x in tasks if x is not t]
+            t["project"], t["repo"], t["host"] = v, repo_for(v, rest), host_for(v, rest)
             tasks.remove(t)   # move it to the end of its new project
             idx = max((i for i, x in enumerate(tasks) if x["project"] == v), default=len(tasks) - 1) + 1
             tasks.insert(idx, t)
-        elif k == "repo" and (v == "" or (WORKSPACE / v).is_dir()):
+        elif k == "repo" and (v == "" or repo_exists(v, t.get("host", ""))):
             for x in tasks:   # the repo belongs to the project heading, so every task of the project moves with it
                 if x["project"] == t["project"]:
                     x["repo"] = v
+        elif k == "host" and (v == "" or v in hosts()):
+            for x in tasks:
+                if x["project"] == t["project"]:
+                    x["host"] = "" if ssh_target(v) is None else v   # the local machine is the default
         elif k == "q" and v:
             q = v.replace("→", "->")
         elif k == "a" and q:   # answer to the q= before it; "" removes the answer
@@ -194,25 +293,36 @@ def section_kind(title):
     return "open"
 
 
-def parse_todo(path):
-    """Tolerant reader: checkbox items (any section), or table rows; reports how structured the file is."""
-    items, section, kind, in_code = [], "", "open", False
+def parse_todo(path, text=None):
+    """Tolerant reader: checkbox items (any section), or table rows; reports how structured the file is.
+    An item keeps its full markdown (md) and the lines indented under it (detail), shown when it is expanded."""
+    items, section, kind, in_code, cur = [], "", "open", False, None
     header = None
-    lines = path.read_text(errors="ignore").splitlines()
+    lines = (path.read_text(errors="ignore") if text is None else text).splitlines()
     for i, line in enumerate(lines, 1):
         if line.strip().startswith("```"):
             in_code = not in_code
         if in_code:
+            if cur and line.strip():
+                cur["detail"].append(line.rstrip())
             continue
         m = re.match(r"^#{2,4}\s+(.+)", line)
         if m:
-            section, kind, header = m.group(1).strip(), section_kind(m.group(1)), None
+            section, kind, header, cur = m.group(1).strip(), section_kind(m.group(1)), None, None
             continue
         m = re.match(r"^\s{0,3}[-*] \[([ ~xX-])\]\s+(.*)", line)
         if m:
             st = STATES[m.group(1)]
-            items.append({"state": st, "text": clean(m.group(2)), "section": section, "line": i, "kind": "box"})
+            cur = {"state": st, "text": clean(m.group(2)), "md": m.group(2).strip()[:2000], "detail": [],
+                   "section": section, "line": i, "kind": "box"}
+            items.append(cur)
             continue
+        if cur and line[:1] in (" ", "\t") and line.strip():   # indented under the item above
+            if len(cur["detail"]) < 60:
+                cur["detail"].append(line.rstrip())
+            continue
+        if line.strip():
+            cur = None
         if line.startswith("|"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             if header is None:
@@ -221,7 +331,8 @@ def parse_todo(path):
             if all(re.fullmatch(r":?-+:?", c) for c in cells if c):
                 continue
             if cells and cells[0]:
-                items.append({"state": kind, "text": clean(cells[0]), "section": section, "line": i, "kind": "row"})
+                items.append({"state": kind, "text": clean(cells[0]), "md": cells[0], "section": section, "line": i,
+                              "kind": "row", "detail": [f"- {h}: {c}" for h, c in zip(header[1:], cells[1:]) if c]})
     boxes = sum(1 for x in items if x["kind"] == "box")
     if boxes >= 3:   # a checkbox board: its tables are notes, not tasks
         items = [x for x in items if x["kind"] == "box"]
@@ -252,10 +363,73 @@ def repo_list():
     return nodes
 
 
-def repo_todos():
-    """Every TODO.md in each repo that git tracks or would track (new files count before their first commit)."""
-    out = []
+TODO_LS = ["ls-files", "--cached", "--others", "--exclude-standard", "*TODO.md", "TODO.md"]
+
+
+def remote_todos(host, repos):
+    """{repo: [(file, text, mtime)]} read from ~/workspace/<repo> on a host over SSH, in one call; reused for REMOTE_TTL s.
+    Raises when the host can't be reached."""
+    cache = REMOTE_CACHE / host / "index.json"
+    try:
+        c = json.loads(cache.read_text())
+        if time.time() - c["ts"] < REMOTE_TTL and set(repos) <= set(c["repos"]):
+            return {r: [tuple(x) for x in c["repos"][r]] for r in repos}
+    except (OSError, ValueError, KeyError):
+        pass
+    ls = " ".join(shlex.quote(a) for a in TODO_LS)
+    script = ('printf "\\036L\\n"; ' + REPOS_LS + '; '
+              + "".join(
+        f'printf "\\036R %s\\n" {shlex.quote(r)}; if cd "$HOME/workspace/"{shlex.quote(r)} 2>/dev/null; then '
+        f'git {ls} 2>/dev/null | sort -u | while IFS= read -r f; do case "/$f" in */.*) continue;; esac; [ -f "$f" ] || continue; '
+        f'printf "\\036F %s %s\\n" "$(date -r "$f" +%s 2>/dev/null || stat -c %Y "$f")" "$f"; cat "$f"; echo; done; fi; '
+        for r in repos))
+    r = subprocess.run(["/usr/bin/ssh"] + SSH_OPTS + [ssh_target(host), "sh -c " + shlex.quote(script)],
+                       capture_output=True, text=True, errors="ignore", timeout=30)
+    if r.returncode == 255:
+        raise OSError((r.stderr.strip().splitlines() or ["ssh failed"])[-1][:200])
+    out, repo, names = {}, None, []
+    for part in r.stdout.split("\x1e")[1:]:
+        head, _, body = part.partition("\n")
+        if head == "L":
+            names = body.split()
+        elif head.startswith("R "):
+            repo = head[2:]
+            out[repo] = []
+        elif head.startswith("F ") and repo is not None:
+            mt, _, f = head[2:].partition(" ")
+            body = body[:-1] if body.endswith("\n") else body   # the echo after each file
+            out[repo].append((f, body,float(mt) if mt.isdigit() else time.time()))
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps({"ts": time.time(), "repos": out}))
+    save_host_repos(host, {"ts": time.time(), "list": names, "ok": True})
+    return out
+
+
+def repo_todos(remote=None):
+    """Every TODO.md in each repo that git tracks or would track (new files count before their first commit).
+    remote = {repo: host}: those repos are read on that host instead (falling back to the local copy if it is down)."""
+    remote = remote or {}
+    out, done = [], set()
+    by_host = {}
+    for repo, host in remote.items():
+        by_host.setdefault(host, []).append(repo)
+    errors = {}
+    for host, rs in by_host.items():
+        try:
+            got = remote_todos(host, rs)
+        except (OSError, subprocess.SubprocessError) as e:
+            for rp in rs:
+                errors[rp] = f"{host} unreachable ({e}); showing the local copy"
+            continue
+        for rp in rs:
+            done.add(rp)
+            for f, text, mtime in got.get(rp, []):
+                items, fmt = parse_todo(None, text)
+                out.append({"repo": rp, "file": f, "path": f"{host}:~/workspace/{rp}/{f}", "format": fmt,
+                            "items": items, "mtime": mtime, "host": host})
     for n in repo_list():
+        if n["id"] in done:
+            continue
         try:
             files = subprocess.run(["git", "-C", n["path"], "ls-files", "--cached", "--others", "--exclude-standard",
                                     "*TODO.md", "TODO.md"],
@@ -268,7 +442,7 @@ def repo_todos():
                 continue
             items, fmt = parse_todo(p)
             out.append({"repo": n["id"], "file": f, "path": str(p), "format": fmt, "items": items,
-                        "mtime": p.stat().st_mtime})
+                        "mtime": p.stat().st_mtime, **({"error": errors[n["id"]]} if n["id"] in errors else {})})
     return out
 
 
@@ -280,10 +454,13 @@ Repo: {repo} (current folder){where}
 Task note: "{text}"{answers}
 The note is often only a few words: use the repo to work out what it most likely means.
 
-Look at the code only as much as you need to (a few searches or file reads at most); do not change anything.
+Look at the code only as much as you need to: at most 6 searches or file reads, then answer even if unsure (a new
+feature may have no code yet; then say where it would go). Do not change anything.
 Settle what the code can settle yourself: where the note points to one reasonable reading, take it and say so in the
-proposal as "Assuming …". Ask only about decisions the code can't settle (product or access choices, facts outside the
-repo), and never ask something your own title or proposal already answers.
+proposal as "Assuming …". Ask only about choices only the owner can make: what they want, priorities, access, anything
+that costs money or touches customers. Whatever the session doing the work can find out by looking (code, machines,
+logs, running a command, e.g. free memory or what is installed) is a step or an "Assuming …" in the proposal, not a
+question. Never ask something your own title or proposal or the owner's answers already settle.
 Reply with ONLY a JSON object, no prose around it:
 {{"clear": true or false (true unless a question below must be answered before work can start),
  "questions": [at most 2 short questions for decisions only the owner can make; [] if none],
@@ -307,21 +484,37 @@ def review_one(t):
     if "/" in repo and not (WORKSPACE / repo / ".git").exists():   # a folder inside a repo, e.g. keystone/pdf_adapter
         sub = repo
     cwd = WORKSPACE / repo if repo and (WORKSPACE / repo).exists() else WORKSPACE
-    ans = "".join(f"\n- {x['q']} → " + ("(owner: your call; pick a sensible default and state it as an assumption)"
-                                        if x["a"] == YOUR_CALL else x["a"]) for x in t.get("answers", []))
+    ans = "".join(f"\n- {x['q']} → {show_answer(x['a'], review=True)}" for x in t.get("answers", []))
     prompt = PROMPT.format(project=t["project"], repo=repo or "none (whole workspace)", text=t["text"],
                            answers="\nThe owner's answers to earlier review questions (decisions; build on them, don't ask again):" + ans if ans else "",
                            where=f"\nFocus on the folder {sub}." if sub else "")
     env = dict(os.environ, ROOM_CONFIG="/nonexistent")   # keep review runs out of the room
+    cmd = ["claude", "-p", prompt, "--model", "sonnet", "--max-turns", "14", "--output-format", "json",
+           "--allowedTools", "Read,Grep,Glob"]
+    target = ssh_target(t.get("host"))
     started = time.time()
     try:
-        r = subprocess.run(["claude", "-p", prompt, "--model", "sonnet", "--max-turns", "8", "--output-format", "json",
-                            "--allowedTools", "Read,Grep,Glob"], cwd=str(cwd), env=env,
-                           capture_output=True, text=True, timeout=300)
+        if target:   # the repo is worked on there: review that copy
+            rdir = '"$HOME/workspace"' + ("/" + shlex.quote(repo) if repo else "")
+            script = (f'export PATH="$PATH:$HOME/.local/bin:$HOME/bin:/usr/local/bin:/opt/homebrew/bin"; '
+                      f'cd {rdir} 2>/dev/null || cd "$HOME/workspace" || exit 3; ROOM_CONFIG=/nonexistent exec '
+                      + " ".join(shlex.quote(a) for a in cmd))
+            r = subprocess.run(["/usr/bin/ssh"] + SSH_OPTS + [target, "sh -c " + shlex.quote(script)],
+                               capture_output=True, text=True, timeout=300)
+            cwd = f"{t['host']}:~/workspace/{repo}"
+            if r.returncode == 255:
+                raise OSError(f"{t['host']} unreachable: " + (r.stderr.strip().splitlines() or ["ssh failed"])[-1][:200])
+        else:
+            r = subprocess.run(cmd, cwd=str(cwd), env=env, capture_output=True, text=True, timeout=300)
         res = json.loads(r.stdout)
         text = res.get("result", "")
         m = re.search(r"\{.*\}", text, re.S)
-        data = json.loads(m.group(0)) if m else {"error": "no JSON in reply", "raw": text[:500]}
+        if m:
+            data = json.loads(m.group(0))
+        elif res.get("subtype") == "error_max_turns":
+            data = {"error": f"ran out of turns ({res.get('num_turns')}) before answering: Review now to retry"}
+        else:
+            data = {"error": "no JSON in reply", "raw": text[:500]}
         data["cost_usd"] = res.get("total_cost_usd")
     except Exception as e:
         data = {"error": str(e)[:300]}
@@ -350,27 +543,127 @@ def review(ids=None, all_=False):
             collect()
 
 
-def send(task_id):
-    """Post a task (and its review's proposal) to the live sessions of its repo through the room."""
-    t = next((x for x in load_tasks() if x["id"] == task_id), None)
+# a new Claude Code session for one task, the way TermiConnect (~/workspace/server_chat) starts its own: a window
+# `crc-new-<stamp>` in the shared tmux session `agent-rc` on the task's host, in ~/workspace/<repo>, running
+# `claude "<task>" --remote-control=<name>` (so its Agent tab lists it and it can be opened from the phone). The pane
+# stays open after claude exits. The prompt comes on stdin into a temp file, so no quoting reaches it.
+RC_SESSION = "agent-rc"
+LAUNCH = r"""
+f=$(mktemp "${TMPDIR:-/tmp}/sb-task.XXXXXX") || exit 3; cat > "$f"
+dir="$HOME/workspace/"%(repo)s
+[ -d "$dir" ] || { echo "no folder $dir"; rm -f "$f"; exit 3; }
+run="$f.sh"
+cat > "$run" <<EOS
+export PATH="\$HOME/.local/bin:\$PATH"
+%(claude)s "\$(cat '$f')" --remote-control=%(rcname)s
+rm -f '$f' '$run'; echo; echo '[claude exited, press Enter to close]'; read _
+EOS
+T="%(tmux)s"; S=%(session)s; N=%(window)s
+if $T has-session -t "=$S" 2>/dev/null; then
+  W=$($T new-window -d -P -F '#{window_id}' -t "=$S:" -n "$N" -c "$dir" "bash -l -i '$run'")
+else
+  W=$($T new-session -d -P -F '#{window_id}' -s "$S" -n "$N" -x 200 -y 50 -c "$dir" "bash -l -i '$run'")
+fi
+[ -n "$W" ] || exit 4
+$T set-window-option -t "$W" automatic-rename off >/dev/null 2>&1
+$T set-window-option -t "$W" allow-rename off >/dev/null 2>&1
+echo "$S:$N"
+"""
+
+
+def base36(n):
+    s = ""
+    while n:
+        n, r = divmod(n, 36)
+        s = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + s
+    return s or "0"
+
+
+def start_session(host, repo, prompt):
+    """Open the new session; returns a line saying where it runs."""
+    rcname = re.sub(r"[^\w.-]", "-", repo.split("/")[-1])[:40] + "-task"
+    window = "crc-new-" + base36(int(time.time() * 1000))
+    script = LAUNCH % {"repo": shlex.quote(repo), "session": shlex.quote(RC_SESSION), "window": shlex.quote(window),
+                       "rcname": rcname, "claude": os.environ.get("SB_CLAUDE", "claude"),
+                       "tmux": os.environ.get("SB_TMUX", "tmux")}
+    target = ssh_target(host)
+    cmd = (["/usr/bin/ssh"] + SSH_OPTS + [target, "sh -c " + shlex.quote(script)]) if target else ["/bin/sh", "-c", script]
+    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=30)
+    if r.returncode:
+        raise SystemExit(f"couldn't start a session on {host or 'Local'}: " + (r.stdout + r.stderr).strip()[-300:])
+    return (f"started a new Claude Code session on {host or 'Local'} in tmux {r.stdout.strip().splitlines()[-1]}, with "
+            f"Remote Control ({rcname}). It runs in the background: find it in Sessions, or in TermiConnect's Agent tab.")
+
+
+ITEM_PROMPT = """Work on this item from {file} (line {line}{section}) in this repo:
+
+{item}
+
+First check that it is still open (the code, git log). When you start, move it to "In progress" in {file}; when it is finished, move it to "Done" with the date. Keep the file in the format of ~/workspace/switchboard/tasks/TODO_FORMAT.md."""
+
+
+def send_item(repo, file, line, host=""):
+    """A new session for one item of a repo's TODO file (read again, so the session gets its current text)."""
+    files = repo_todos({repo.split("/")[0]: host} if ssh_target(host) else {})
+    f = next((x for x in files if x["repo"] == repo and x["file"] == file), None)
+    i = f and next((x for x in f["items"] if x["line"] == line), None)
+    if not i:
+        raise SystemExit(f"no item at {repo}/{file}:{line} any more; reopen the tab")
+    item = f"- [{MARK.get(i['state'], ' ')}] {i.get('md') or i['text']}" + "".join("\n" + d for d in i.get("detail", []))
+    prompt = ITEM_PROMPT.format(file=file, line=line, item=item, section=f', section "{i["section"]}"' if i["section"] else "")
+    print(start_session(f.get("host", ""), repo, prompt))
+
+
+def send(task_id, to=None):
+    """Post a task (and its review's proposal) through the room: to one session (its id) as an ask, so it is handled
+    and wakes a listening session; without one, as a notice to every live session of the task's repo;
+    to "new", as the first prompt of a new session on the task's host (and the task is marked doing)."""
+    tasks = load_tasks()
+    t = next((x for x in tasks if x["id"] == task_id), None)
     if not t or not t["repo"]:
         raise SystemExit("task not found, or it has no repo")
     rv = load_reviews().get(task_id, {})
     body = f"Task from the board ({t['project']}): {rv.get('title') or t['text']}"
     if t["answers"]:
-        body += "\nDecided: " + "; ".join(f"{x['q']} → {x['a']}" for x in t["answers"])
+        body += "\nDecided: " + "; ".join(f"{x['q']} → {show_answer(x['a'])}" for x in t["answers"])
     if rv.get("proposal"):
         body += "\nProposal: " + rv["proposal"]
+    if to == "new":
+        print(start_session(t.get("host", ""), t["repo"], body + "\n\nWork on it here. Check the proposal's assumptions "
+                            "in the code first; ask me only about a decision that is still open (not one left to you)."))
+        if t["state"] == "open":
+            set_state(t, "doing")
+            write_tasks(tasks)
+        return
     repo = t["repo"].split("/")[0] if not (WORKSPACE / t["repo"] / ".git").exists() else t["repo"]
     room = os.path.expanduser("~/.local/bin/room")
-    r = subprocess.run([room, "send", "repo:" + repo, body], capture_output=True, text=True, timeout=20,
+    if to and to != "all":   # --local: from the board we are "you", not a session, so a target on this host is fine
+        cmd = [room, "send", to, body + "\nPlease take this on if it fits your current work, and reply whether you will.",
+               "--ask", "--local"]
+    else:
+        cmd = [room, "send", "repo:" + repo, body]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20,
                        env={k: v for k, v in os.environ.items() if k != "ROOM_SESSION"})
-    print((r.stdout or r.stderr).strip())
+    if r.returncode:
+        raise SystemExit((r.stdout + r.stderr).strip()[-400:])
+    print(r.stdout.strip().splitlines()[0] if r.stdout.strip() else "sent")   # the rest is advice for sessions
 
 
 # ---- output for the page ---------------------------------------------------------------------------------
 def collect():
-    data = {"generated": time.time(), "tasks": load_tasks(), "reviews": load_reviews(), "todos": repo_todos()}
+    tasks = load_tasks()
+    remote = {}
+    for t in tasks:   # a project on another host: read its repo's TODO files there
+        if t.get("host") and t["repo"] and ssh_target(t["host"]):
+            remote[t["repo"].split("/")[0]] = t["host"]
+    todos = repo_todos(remote)
+    for f in todos:   # the board only unfolds open and in-progress items: keep the page data small
+        for i in f["items"]:
+            if i["state"] not in ("open", "doing"):
+                i.pop("md", None), i.pop("detail", None)
+    data = {"generated": time.time(), "tasks": tasks, "reviews": load_reviews(), "todos": todos,
+            "hosts": list(hosts()), "local_repos": sorted(n["id"] for n in repo_list()),
+            "host_repos": {h: host_repos(h, fetch=True) for h, target in hosts().items() if target}}
     OUT_JS.write_text("window.TASKS = " + json.dumps(data, ensure_ascii=False) + ";\n")
     return data
 
@@ -399,11 +692,12 @@ def main():
         set_state(t, a[1]) if cmd == "set" else edit_task(t, tasks, a[1:])
         write_tasks(tasks)
         collect()
-        if cmd == "edit" and any(x.startswith("a=") for x in a[1:]):   # an answered question: review again with it
-            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "review", t["id"]], start_new_session=True,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif cmd == "send":
-        send(a[0])
+        if a[0] == "item":   # send item <repo> <file> <line> [<host>]: a new session for a repo TODO item
+            send_item(a[1], a[2], int(a[3]), a[4] if len(a) > 4 else "")
+        else:
+            send(a[0], a[1] if len(a) > 1 else None)
+        collect()
     elif cmd == "review":
         review([x for x in a if not x.startswith("--")] or None, "--all" in a)
     elif cmd == "collect":
