@@ -1,27 +1,27 @@
 {
  "case-demos": [
-  -226,
-  379
+  0,
+  356.1
  ],
  "work_buddy": [
-  414,
-  669
+  412,
+  641.0
  ],
  "rstn_local": [
-  1274,
-  258
+  1236,
+  77.0
  ],
  "pace-connector": [
-  840,
-  366
+  824,
+  351.0
  ],
  "retail-copilot.dev": [
   824,
-  496
+  443.0
  ],
  "qwen_asr_web": [
-  414,
-  467
+  412,
+  535.0
  ],
  "ocr-bench": [
   412,
@@ -32,44 +32,52 @@
   61.0
  ],
  "detection_annotation": [
-  407,
-  374
+  412,
+  443.0
  ],
  "DocAtlas-Harness-qwen": [
   412,
   45.0
  ],
  "Cocoa_Shared": [
-  1768,
-  18
- ],
- "hermes-agent": [
-  412,
-  901.0
+  1648,
+  0.0
  ],
  "cc-menubar": [
+  0,
+  809.0
+ ],
+ "switchboard": [
+  412,
+  809.0
+ ],
+ "digital_twin_cat": [
+  0,
+  1017.0
+ ],
+ "hermes-agent": [
   272,
-  1109.0
+  1017.0
  ],
  "model_performance": [
-  816,
-  1109.0
+  544,
+  1017.0
  ],
  "NeteaseCloudMusicDownloader": [
-  1088,
-  1109.0
+  816,
+  1017.0
  ],
  "portfolio": [
-  1360,
-  1109.0
+  1088,
+  1017.0
  ],
  "run_club": [
-  0,
-  1395.0
+  1360,
+  1017.0
  ],
  "server_chat": [
-  272,
-  1395.0
+  0,
+  1105.0
  ],
  "_routes": {
   "DocAtlas-Harness-qwen>Cocoa_Shared": [
@@ -104,17 +112,9 @@
    "keystone-ai-system/test-cases"
   ]
  },
- "_shelf_y": 1069.0,
+ "_shelf_y": 977.0,
  "temp": [
-  544,
-  1395.0
- ],
- "switchboard": [
-  816,
-  1395.0
- ],
- "digital_twin_cat": [
-  1088,
-  1395.0
+  272,
+  1105.0
  ]
 }
