@@ -339,15 +339,27 @@ def hook(event):
 def cmd_who(a):
     show_all = a.all
     unread = api("GET", "/unread")
-    rows = [s for s in api("GET", "/sessions") if show_all or s["state"] != "exited" or s["last_seen"] > time.time() - 86400]
+    rows = [s for s in api("GET", "/sessions") if not s["id"].startswith("human:") and
+            (show_all or s["state"] != "exited" or s["last_seen"] > time.time() - 86400)]
+    # grouped by host (hosts with a live session first, then the most recently active); in a host live, quiet,
+    # exited, each newest first
+    rank = {"live": 0, "quiet": 1}
+    hosts = {}
     for s in rows:
-        if s["id"].startswith("human:"):
-            continue
-        u = unread.get(s["id"], 0)
-        print(f"{(s['name'] or s['id'][:8]) + '@' + s['host']:<34} {s['id'][:8]}  {s['repo'] or '-':<28} "
-              f"{s.get('version') or '?':<6} {s['state']:<6} {ago(s['last_seen']):>4}{'  ✉' + str(u) if u else ''}"
-              f"{'  (' + ', '.join(s['polling']) + ')' if s.get('polling') else ''}"
-              f"{'  [' + ', '.join(s['links']) + ']' if s['links'] else ''}{'  — ' + s['status'] if s['status'] else ''}")
+        hosts.setdefault(s["host"], []).append(s)
+    for g in hosts.values():
+        g.sort(key=lambda s: (rank.get(s["state"], 2), -(s["last_seen"] or 0)))
+    groups = sorted(hosts.items(), key=lambda kv: (rank.get(kv[1][0]["state"], 2),
+                                                    -max(s["last_seen"] or 0 for s in kv[1])))
+    for i, (host, g) in enumerate(groups):
+        live = sum(s["state"] == "live" for s in g)
+        print(("\n" if i else "") + f"{host}  ({live} live, {len(g)} shown)")
+        for s in g:
+            u = unread.get(s["id"], 0)
+            print(f"  {(s['name'] or s['id'][:8]) + '@' + s['host']:<34} {s['id'][:8]}  {s['repo'] or '-':<28} "
+                  f"{s.get('version') or '?':<6} {s['state']:<6} {ago(s['last_seen']):>4}{'  ✉' + str(u) if u else ''}"
+                  f"{'  (' + ', '.join(s['polling']) + ')' if s.get('polling') else ''}"
+                  f"{'  [' + ', '.join(s['links']) + ']' if s['links'] else ''}{'  — ' + s['status'] if s['status'] else ''}")
     if not rows:
         print("(no sessions yet)")
 
@@ -610,7 +622,7 @@ SECTIONS = [
 
 def _who(p):
     p.add_argument("--all", action="store_true", help="also sessions that exited more than a day ago")
-    p.description = ("Columns: name@host, id, repo, room version of that machine's client (? = older than 0.1.4), "
+    p.description = ("Grouped by host, live sessions first, then newest. Columns: name@host, id, repo, room version of that machine's client (? = older than 0.1.4), "
                      "state, last seen, unread, (listen / wait #N while one is running), links, status.")
 
 
