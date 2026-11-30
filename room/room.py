@@ -381,6 +381,8 @@ def cmd_send(a):
     r = api("POST", "/send", {"session": sid, "to": a.to, "body": " ".join(a.msg),
                               "kind": "reply" if re_ else ("ask" if a.ask else "notify"), "reply_to": re_})
     print(f"sent #{r['id']} to {len(r['recipients'])} session(s)")
+    if r.get("held"):   # older servers send no "held"
+        print(f"held for {', '.join(r['held'])}: no live session there; the next one to start gets it.")
     if not re_:
         print(f"if you need the answer: run `{ROOM} wait {r['id']}` as a background command now. It ends when the answer "
               "arrives and wakes this session even if it is idle; without it, you only see the answer at your next prompt.")

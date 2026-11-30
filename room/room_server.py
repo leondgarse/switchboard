@@ -18,6 +18,7 @@ LIVE_FOR = 6 * 3600          # a session not seen for this long (and not ended) 
 AUTO_NOTICE_EVERY = 30 * 60  # one "edited X" notice per session/link/file in this window
 SAME_FILE_WINDOW = 20 * 60   # "another session edited this file" warning window
 MAX_BODY = 4000
+HOLD_FOR = 7 * 86400         # a link message held for a repo with no live session waits this long for one to start
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, host TEXT, name TEXT, cwd TEXT, repo TEXT,
@@ -61,6 +62,16 @@ class Room:
             self.db.execute("UPDATE sessions SET host=?, name=?, cwd=?, repo=?, last_seen=?, ended=? WHERE id=?",
                             (host or r["host"], name or r["name"], cwd or r["cwd"], repo or r["repo"], now,
                              now if ended else None, sid))
+        if not ended:
+            self.claim(sid)
+
+    def claim(self, sid):
+        """Hand a session the link messages held for its repo while no session of it was live (first one wins)."""
+        repo = (self.q("SELECT repo FROM sessions WHERE id=?", sid) or [{}])[0].get("repo")
+        if not repo or not self.q("SELECT 1 FROM deliveries WHERE session=? LIMIT 1", "r:" + repo):
+            return
+        self.db.execute("UPDATE OR IGNORE deliveries SET session=? WHERE session=?", (sid, "r:" + repo))
+        self.db.execute("DELETE FROM deliveries WHERE session=?", ("r:" + repo,))   # ones it already had as s: member
 
     def sessions(self):
         now = time.time()
@@ -83,16 +94,20 @@ class Room:
         return r[0]["id"] if len(r) == 1 else None
 
     # ---- links ----------------------------------------------------------------------------------------
-    def link_members(self, link):
-        """Session ids in a link: joined sessions (even if exited) + live sessions of joined repos."""
+    def link_members(self, link, held=None):
+        """Session ids in a link: joined sessions (even if exited) + live sessions of joined repos.
+        A repo member with no live session goes into `held` (a set) when one is given."""
         ids = set()
         for m in self.q("SELECT member FROM members WHERE link=?", link):
             kind, val = m["member"].split(":", 1)
             if kind == "s":
                 ids.add(val)
             else:
-                ids |= {s["id"] for s in self.q(
+                live = {s["id"] for s in self.q(
                     "SELECT id FROM sessions WHERE repo=? AND ended IS NULL AND last_seen>?", val, time.time() - LIVE_FOR)}
+                ids |= live
+                if not live and held is not None:
+                    held.add(val)
         return ids
 
     def links(self):
@@ -108,12 +123,13 @@ class Room:
         body = (body or "").strip()[:MAX_BODY]
         if not body:
             raise ValueError("empty message")
-        link = None
+        link, held = None, set()
         if to.startswith("link:"):
             link = to[5:]
             if not self.q("SELECT 1 FROM links WHERE name=?", link):
                 raise ValueError(f"no link named {link!r} (room link list)")
-            rcpt = self.link_members(link)
+            rcpt = self.link_members(link, held)
+            held.discard((self.q("SELECT repo FROM sessions WHERE id=?", sender) or [{}])[0].get("repo"))
         elif to.startswith("repo:"):
             rcpt = {s["id"] for s in self.q("SELECT id FROM sessions WHERE repo=? AND ended IS NULL AND last_seen>?",
                                             to[5:], time.time() - LIVE_FOR)}
@@ -127,7 +143,7 @@ class Room:
                 raise ValueError(f"no single session matches {to!r} (room who)")
             rcpt = {sid}
         rcpt.discard(sender)
-        if not rcpt:
+        if not rcpt and not held:
             raise ValueError(f"nobody to deliver to for {to!r}")
         if reply_to and not link:   # a reply to a link message stays in that link's thread
             parent = self.q("SELECT link FROM messages WHERE id=?", reply_to)
@@ -135,9 +151,12 @@ class Room:
         cur = self.db.execute("INSERT INTO messages (ts, sender, to_spec, link, kind, body, reply_to) VALUES (?,?,?,?,?,?,?)",
                               (time.time(), sender, to, link, kind, body, reply_to))
         mid = cur.lastrowid
-        self.db.executemany("INSERT INTO deliveries (msg, session) VALUES (?,?)", [(mid, r) for r in sorted(rcpt)])
+        self.db.executemany("INSERT INTO deliveries (msg, session) VALUES (?,?)",
+                            [(mid, r) for r in sorted(rcpt)] + [(mid, "r:" + h) for h in sorted(held)])
+        self.db.execute("DELETE FROM deliveries WHERE session LIKE 'r:%' AND msg IN (SELECT id FROM messages WHERE ts<?)",
+                        (time.time() - HOLD_FOR,))
         self.cond.notify_all()
-        return {"id": mid, "recipients": sorted(rcpt)}
+        return {"id": mid, "recipients": sorted(rcpt), "held": sorted(held)}   # held: repos waiting for a session
 
     def inbox(self, sid, mark=True, kinds=None):
         rows = self.q("""SELECT m.*, s.name AS sender_name, s.host AS sender_host FROM deliveries d
