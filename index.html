@@ -905,7 +905,7 @@ function renderTasksInner() {
       const act = f.items.filter(i => i.state === 'doing').concat(f.items.filter(i => i.state === 'open'));
       const n = s => f.items.filter(i => i.state === s).length;
       const fkey = f.repo + '/' + f.file, showAll = tstate.more.has(fkey);
-      h += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open · ${n('done')} done</span>`
+      h += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open${n('waiting') ? ' · ' + n('waiting') + ' waiting' : ''}${n('later') ? ' · ' + n('later') + ' later' : ''} · ${n('done')} done</span>`
         + (f.host ? `<span class="ho" title="read from ${esc(f.host)}">@ ${esc(f.host)}</span>` : '')
         + (f.error ? `<span class="fmt" title="${esc(f.error)}">⚠ local copy</span>` : '')
         + (f.format !== 'board' ? `<span class="fmt" title="not in TODO_FORMAT.md's shape">${f.format === 'prose' ? 'prose: no items found' : 'table, not a checkbox board'}</span>` : '')

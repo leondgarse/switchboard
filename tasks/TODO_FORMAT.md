@@ -47,6 +47,9 @@ One or two lines: what this board covers, and where measurements and decisions g
   when the item asked for a deployment.
 - **Waiting** holds items blocked on someone else (the customer, another team, the owner), ending
   `(waiting: who)`. Sessions never pick them. A Next item that turns out to need someone's decision moves here.
+- **A paused project** keeps its items as `[ ]`: under Waiting when someone else must act first, under Later when it
+  may simply resume. Neither counts as open work (switchboard's Tasks tab, `room todo ready`); `[-]` is only for
+  rejected. A long parked list can go to a `TODO-archive.md`, with one line under Waiting pointing to it.
 - **Dates** in `(YYYY-MM-DD)` at the end of a line when they matter.
 - **Sections** are only these six, in this order; leave one out if it's empty.
 - **Priority is order** within a section, top first; commitments (what was promised) go above nice-to-haves.

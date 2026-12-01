@@ -357,6 +357,15 @@ def parse_todo(path, text=None):
             if cells and cells[0]:
                 items.append({"state": kind, "text": clean(cells[0]), "md": cells[0], "section": section, "line": i,
                               "kind": "row", "detail": [f"- {h}: {c}" for h, c in zip(header[1:], cells[1:]) if c]})
+    sys.path.insert(0, str(ROOT_DIR / "room"))
+    from room_todo import kind_of
+    for x in items:   # as `room todo` sees them: Waiting (Blocked, "(waiting: …)") and Later items aren't open work
+        if x["state"] == "open":
+            k = kind_of(x["section"])
+            if k == "waiting" or re.search(r"\(waiting: [^)]+\)\s*$", x.get("md", "")):
+                x["state"] = "waiting"
+            elif k == "later":
+                x["state"] = "later"
     boxes = sum(1 for x in items if x["kind"] == "box")
     if boxes >= 3:   # a checkbox board: its tables are notes, not tasks
         items = [x for x in items if x["kind"] == "box"]
