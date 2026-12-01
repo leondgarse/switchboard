@@ -128,18 +128,15 @@
   #tasks .thead h2 { margin: 0; font: 600 14px var(--mono); color: var(--text); }
   #tasks .thead .warn { color: var(--a-warm); }
   .tnp { display: flex; gap: 6px; align-items: center; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  #tgrid:not(.yours) .tnp { margin: 0; }
   .tnp input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: 12px var(--mono); letter-spacing: 0; text-transform: none; }
   .tnp #npp { width: 190px; } .tnp #npt { flex: 1; min-width: 120px; } .tnp input:focus { outline: 1px solid var(--accent); }
-  #tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 14px; align-items: start; }
-  #tgrid.yours { display: block; max-width: 1360px; }
-  #tgrid:not(.yours) { grid-auto-rows: 2px; row-gap: 0; }   /* masonry: each card spans its own height (masonry()) */
-  #tgrid:not(.yours) > * { margin-bottom: 14px; }
+  #tcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); column-gap: 14px; align-items: start; grid-auto-rows: 2px; }   /* masonry: each card spans its own height (masonry()) */
+  #tcards > * { margin-bottom: 14px; }
   .ycols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
   .ycols .yside .ysec { position: sticky; top: 0; max-height: calc(100vh - 90px); overflow: auto; }
   .ycols .yside .ti .tx { color: var(--muted); }
   .ycols .yside .ti .pj { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ycols.one { grid-template-columns: 1fr; } .ycols.one .ymain { max-width: 980px; }
+  .ycols.one { grid-template-columns: 1fr; }
   .ysec .pgh.wk { cursor: pointer; font-weight: 400; color: var(--muted); } .ysec .pgh.wk:hover { color: var(--text); }
   @media (max-width: 1000px) { .ycols { grid-template-columns: 1fr; } }
   .pcard { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; position: relative; }
@@ -172,9 +169,6 @@
   #ttoast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line);
     border-radius: 6px; padding: 7px 12px; font: 12px var(--mono); display: none; gap: 12px; align-items: center; z-index: 9; }
   #ttoast button { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 4px; font: 600 11px var(--mono); padding: 1px 8px; cursor: pointer; }
-  #tview { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
-  #tview button { background: none; border: 0; color: var(--muted); font: 600 11px var(--mono); padding: 3px 10px; border-radius: 4px; cursor: pointer; }
-  #tview button.on { background: var(--card); color: var(--text); }
   .ti .star { flex: none; cursor: pointer; color: #4a4e58; font-size: 12px; line-height: 17px; }
   .ti .star.on { color: #f2c14b; } .ti .star:hover { color: #f2c14b; }
   .ti .pj { font: 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; line-height: 16px; cursor: pointer; flex: none; }
@@ -268,7 +262,7 @@
 </head>
 <body>
 <nav id="tabs"><button data-tab="arch" class="on">Architecture</button><button data-tab="sessions">Sessions<span class="badge" id="liveCount"></span></button><button data-tab="tasks">Tasks<span class="badge" id="taskCount"></span></button></nav>
-<div id="tasks"><div class="thead"><h2>tasks</h2><span id="tview"><button data-v="yours">Yours</button><button data-v="boards">Repo boards</button></span><span id="tmeta"></span></div>
+<div id="tasks"><div class="thead"><h2>tasks</h2><span id="tmeta"></span></div>
   <div id="tgrid"></div><div id="ttoast"></div></div>
 <div id="sessions"><div class="shead"><h2>live sessions</h2><span id="smeta"></span><span class="hosts" id="shosts"></span>
   <span class="slegend"><span style="border-color:#7fd8d0"></span>room link<span style="border-color:var(--e-mentions);border-top-style:dashed"></span>related on the repo map (could talk)<span class="outl" style="border:0;width:auto">⇢ outside link</span></span></div>
@@ -718,7 +712,7 @@ function renderRoom() {
 }
 
 // ---------- tasks tab ----------
-const tstate = { ri: new Set(), qa: {}, np: { p: '', t: '' }, linking: '', hosting: '', adding: null, open: new Set(), more: new Set(), view: localStorage.getItem('sb-tview') || 'yours', project: '', q: '', closed: localStorage.getItem('sb-tclosed') !== '0' };
+const tstate = { ri: new Set(), qa: {}, np: { p: '', t: '' }, linking: '', hosting: '', adding: null, open: new Set(), more: new Set(), project: '', q: '', closed: localStorage.getItem('sb-tclosed') !== '0' };
 function reloadTasks(force) {
   const sc = document.createElement('script');
   sc.src = 'tasks/tasks.js?' + Date.now();
@@ -872,7 +866,6 @@ function renderTasks() {
 }
 function renderTasksInner() {
   const T = window.TASKS, grid = document.getElementById('tgrid'), meta = document.getElementById('tmeta');
-  document.querySelectorAll('#tview button').forEach(b => b.classList.toggle('on', b.dataset.v === tstate.view));
   if (!T) { grid.innerHTML = '<div class="empty">No task data yet: run <code>python3 tasks/tasks.py collect</code>.</div>'; return; }
   const R = T.reviews || {};
   const mine = T.tasks.filter(t => t.state !== 'dropped');
@@ -883,64 +876,11 @@ function renderTasksInner() {
   const repoOpen = T.todos.reduce((a, f) => a + f.items.filter(i => i.state === 'open' || i.state === 'doing').length, 0);
   meta.innerHTML = `${openMine.length} of yours open${unclear ? ` · <span class="warn">${unclear} need an answer</span>` : ''}${pending ? ` · ${pending} being reviewed` : ''} · ${repoOpen} open in ${T.todos.length} repo TODO files`
     + (SERVED ? '' : ' · <span class="warn">read-only: open via cc-menubar or serve.py to edit</span>');
-  if (tstate.view === 'yours') return renderYours(T, R, grid);
-  grid.classList.remove('yours');
-  // project cards: your projects first (file order), then repos that only have TODO files
-  const cards = [];
-  const byKey = {};
-  const card = (key, name, repo) => byKey[key] || (byKey[key] = cards[cards.push({ key, name, repo, tasks: [], files: [], host: '' }) - 1]);
-  for (const t of mine.filter(t => t.state === 'open' || t.state === 'doing')) { const c = card(repoKey(t.repo) || 'p:' + t.project, t.project, repoKey(t.repo)); c.tasks.push(t); c.host ||= t.host || ''; }
-  for (const f of T.todos) { const k = repoKey(f.repo); card(k, k, k).files.push(f); }
-  let h = '';
-  for (const c of cards) {
-    const sess = live.byRepo ? Object.entries(live.byRepo).filter(([r]) => repoKey(r) === c.key).flatMap(([, ss]) => ss) : [];
-    const kindCol = { idle: 'var(--s-idle)', work: 'var(--s-work)', wait: 'var(--s-wait)' };
-    h += `<div class="pcard"><div class="ph"><span class="pn">${esc(c.name)}</span>${c.repo && c.repo !== c.name ? `<span class="pr" data-goto="${esc(c.repo)}">${esc(c.repo)}</span>` : ''}${c.host ? `<span class="ho" title="TODO files read on ${esc(c.host)}, reviews run there">@ ${esc(c.host)}</span>` : ''}`
-      + `<span class="sq">${sess.map(s => `<i style="background:${kindCol[kindOf(s.status)]}" title="${esc(sessTip(s))}"></i>`).join('')}</span></div>`;
-    if (c.tasks.length) {
-      h += `<div class="sub">yours${addBtn(c.name, 'b')}</div>` + addForm(c.name, 'b');
-      for (const t of c.tasks.slice().sort(cmpTasks)) h += taskRow(t, R);
-    }
-    for (const f of c.files) {
-      const act = ['doing', 'open', 'waiting', 'later'].flatMap(st => f.items.filter(i => i.state === st));   // waiting/later are listed (what blocks), not counted as open
-      const n = s => f.items.filter(i => i.state === s).length;
-      const fkey = f.repo + '/' + f.file, showAll = tstate.more.has(fkey);
-      h += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open${n('waiting') ? ' · ' + n('waiting') + ' waiting' : ''}${n('later') ? ' · ' + n('later') + ' later' : ''} · ${n('done')} done</span>`
-        + (f.host ? `<span class="ho" title="read from ${esc(f.host)}">@ ${esc(f.host)}</span>` : '')
-        + (f.error ? `<span class="fmt" title="${esc(f.error)}">⚠ local copy</span>` : '')
-        + (f.format !== 'board' ? `<span class="fmt" title="not in TODO_FORMAT.md's shape">${f.format === 'prose' ? 'prose: no items found' : 'table, not a checkbox board'}</span>` : '')
-        + (SERVED && f.next ? `<button class="small wb" data-board="${esc(JSON.stringify([f.repo, f.file, f.host || '']))}" title="a new Claude Code session on ${esc(f.host || 'Local')} (tmux agent-rc, Remote Control), in ${esc(f.repo)}, that works through this file's ${f.next} Next item${f.next > 1 ? 's' : ''} with room todo: check, claim, do, done, until nothing is left to pick">▶ work the board</button>` : '') + '</div>';
-      for (const i of (showAll ? act : act.slice(0, 6))) {
-        const key = fkey + ':' + i.line, on = tstate.ri.has(key);
-        h += `<div class="ri ${i.state}${on ? ' on' : ''}" data-ri="${esc(key)}" title="${on ? 'click to fold' : 'click for details'}"><span class="st ${i.state}" title="${i.state}">${{ doing: '◐', waiting: '⏸', later: '◦' }[i.state] || '○'}</span><span class="t">${on ? mdCode(i.md || i.text) : esc(i.text)}</span>${i.waitOn ? `<span class="sec" title="waiting on ${esc(i.waitOn)}">⏸ ${esc(i.waitOn)}</span>` : i.claim ? `<span class="sec who" title="claimed with room todo claim, since ${esc(i.since)}">${esc(i.claim)}</span>` : `<span class="sec">${esc(i.section)}</span>`}</div>`;
-        if (on) h += riDetail(i, f);
-      }
-      if (act.length > 6) h += `<div class="more" data-more="${esc(fkey)}">${showAll ? 'show fewer' : `+${act.length - 6} more`}</div>`;
-    }
-    h += '</div>';
-  }
-  grid.innerHTML = (h || '<div class="empty">No tasks and no TODO files found.</div>') + newProjForm();
-  masonry();
-}
-// Repo boards: cards keep their own height instead of stretching to the tallest card in their row
-function masonry() {
-  const grid = document.getElementById('tgrid');
-  if (grid.classList.contains('yours')) return;
-  for (const el of grid.children) el.style.gridRowEnd = 'span ' + Math.ceil((el.getBoundingClientRect().height + 14) / 2);
-}
-addEventListener('resize', masonry);
-
-// "Yours": every task you wrote, in one list across projects
-function renderYours(T, R, grid) {
-  grid.classList.add('yours');
+  // one board: next up and counts, filters, a card per project (your tasks + its repo's TODO files), closed on the right
   const q = (tstate.q || '').toLowerCase(), pf = tstate.project;
-  const all = T.tasks;
-  const active = all.filter(t => t.state === 'open' || t.state === 'doing');
-  const shown = all.filter(t => (!pf || t.project === pf) && (!q || (t.text + ' ' + t.project + ' ' + ((R[t.id] || {}).title || '')).toLowerCase().includes(q)));
-  const doing = shown.filter(t => t.state === 'doing').sort(cmpTasks);
-  const next = shown.filter(t => t.state === 'open').sort(cmpTasks);
-  // dropped tasks stay in tasks.md as [-] but aren't shown
-  const closed = shown.filter(t => t.state === 'done').sort((a, b) => (b.done || '').localeCompare(a.done || ''));
+  const all = T.tasks, active = all.filter(t => t.state === 'open' || t.state === 'doing');
+  const match = (txt) => !q || txt.toLowerCase().includes(q);
+  const tMatch = t => match(t.text + ' ' + t.project + ' ' + ((R[t.id] || {}).title || ''));
   const late = active.filter(t => t.due && t.due < todayKey()).length, high = active.filter(t => t.pri === 'high').length;
   const soon = active.filter(t => t.due && t.due >= todayKey() && t.due <= new Date(Date.now() + 7 * 864e5).toLocaleDateString('sv')).length;
   const weekAgo = new Date(Date.now() - 7 * 864e5).toLocaleDateString('sv');
@@ -949,30 +889,60 @@ function renderYours(T, R, grid) {
   let h = `<div class="ysum"><div><h3>next up</h3>${up.map((t, i) => `<div class="nx" data-jump="${t.id}"><b>${i + 1}</b>${t.pri === 'high' ? '★ ' : ''}${mdInline(t.text)}<span class="pj">· ${esc(t.project)}${t.due ? ' · ' + dueLabel(t.due) : ''}</span></div>`).join('') || '<div class="nx">nothing open</div>'}</div>`
     + `<div class="cnt"><b>${active.length}</b> open${active.some(t => t.state === 'doing') ? ` · <b>${all.filter(t => t.state === 'doing').length}</b> doing` : ''}<br>`
     + `${high ? `<b>${high}</b> ★ high · ` : ''}${late ? `<b style="color:var(--danger)">${late}</b> late · ` : ''}${soon ? `<b>${soon}</b> due this week · ` : ''}<b>${doneWeek}</b> done this week<br>`
-    + `${active.filter(t => !R[t.id] && t.review !== 'skip').length ? active.filter(t => !R[t.id] && t.review !== 'skip').length + ' being reviewed' : ''}</div></div>`;
-  const counts = {}; for (const t of active) counts[t.project] = (counts[t.project] || 0) + 1;
-  h += `<div class="yfil"><span class="pf${pf ? '' : ' on'}" data-pf="">all<span class="n">${active.length}</span></span>`
-    + Object.entries(counts).map(([p, n]) => `<span class="pf${pf === p ? ' on' : ''}" data-pf="${esc(p)}">${esc(p)}<span class="n">${n}</span></span>`).join('')
+    + `${pending ? pending + ' being reviewed' : ''}</div></div>`;
+  // project cards: your projects first (tasks.md order, even with nothing open), then repos that only have TODO files
+  const cards = [], byKey = {};
+  const card = (key, name, repo) => byKey[key] || (byKey[key] = cards[cards.push({ key, name, repo, project: '', tasks: [], files: [], host: '' }) - 1]);
+  for (const t of all.filter(t => t.state !== 'dropped')) {
+    const c = card(repoKey(t.repo) || 'p:' + t.project, t.project, repoKey(t.repo));
+    c.project ||= t.project; c.host ||= t.host || '';
+    if (t.state === 'open' || t.state === 'doing') c.tasks.push(t);
+  }
+  for (const f of T.todos) { const k = repoKey(f.repo); card(k, k, k).files.push(f); }
+  const counts = {}; for (const c of cards) counts[c.name] = c.tasks.length + c.files.reduce((a, f) => a + f.items.filter(i => i.state === 'open' || i.state === 'doing').length, 0);
+  h += `<div class="yfil"><span class="pf${pf ? '' : ' on'}" data-pf="">all</span>`
+    + cards.map(c => `<span class="pf${pf === c.name ? ' on' : ''}" data-pf="${esc(c.name)}" title="${counts[c.name]} open (yours and its TODO files)">${esc(c.name)}<span class="n">${counts[c.name]}</span></span>`).join('')
     + `<input type="search" id="tq" placeholder="search…" value="${esc(tstate.q || '')}"><label><input type="checkbox" id="tclosed"${tstate.closed ? ' checked' : ''}>closed</label></div>`;
-  // within a section, one group per project (in tasks.md order), each with its own heading
-  const order = [...new Set(all.map(t => t.project))];
-  // "next" keeps a group for every project, even one with nothing open (unless a search narrows the list); such a
-  // group has − to delete the project
-  const groups = (list, keep) => order.map(p => [p, list.filter(t => t.project === p)]).filter(([p, l]) => l.length || (keep && (!pf || p === pf)));
-  const first = p => all.find(t => t.project === p);
-  const sec = (title, list, empty) => `<div class="ysec"><div class="sub">${title} · ${list.length}</div>`
-    + (groups(list, title === 'next' && !q).map(([p, l]) => `<div class="pg"><div class="pgh"><span data-pf="${esc(p)}">${esc(p)}</span>`
-      + repoLabel(p, first(p).repo, first(p).host) + hostLabel(p, first(p).repo, first(p).host) + `<span class="pgn">${l.length}</span>${addBtn(p, title)}`
-      + (title === 'next' && !active.some(t => t.project === p) ? `<span class="padd pdel" data-delproj="${esc(p)}" title="delete this project (it has no open tasks)">−</span>` : '') + '</div>'
-      + addForm(p, title) + l.map(t => taskRow(t, R)).join('') + '</div>').join('')
-      || `<div class="fl" style="font:11.5px var(--mono);color:var(--muted)">${empty}</div>`) + '</div>';
-  h += `<div class="ycols${tstate.closed ? '' : ' one'}"><div class="ymain">`;
-  if (doing.length) h += sec('in progress', doing, '');
-  h += sec('next', next, q || pf ? 'nothing matches' : 'nothing open: add a project below');
-  h += newProjForm();
-  // closed: on the right, grouped by the week it was closed (weeks start Monday); older than last week starts collapsed
-  h += '</div>';
+  const kindCol = { idle: 'var(--s-idle)', work: 'var(--s-work)', wait: 'var(--s-wait)' };
+  let ch = '';
+  for (const c of cards) {
+    if (pf && c.name !== pf) continue;
+    const tasks = c.tasks.filter(tMatch).sort(cmpTasks);
+    const files = c.files.map(f => ({ f, act: ['doing', 'open', 'waiting', 'later'].flatMap(st => f.items.filter(i => i.state === st)).filter(i => match(i.text + ' ' + i.section)) }));
+    if (q && !tasks.length && !files.some(x => x.act.length) && !match(c.name)) continue;
+    const sess = live.byRepo ? Object.entries(live.byRepo).filter(([r]) => repoKey(r) === c.key).flatMap(([, ss]) => ss) : [];
+    const p = c.project, first = p && all.find(t => t.project === p);
+    ch += `<div class="pcard"><div class="ph"><span class="pn" data-pf="${esc(c.name)}" title="show only ${esc(c.name)}">${esc(c.name)}</span>`
+      + (p ? repoLabel(p, first.repo, first.host) + hostLabel(p, first.repo, first.host)
+         : (c.repo && c.repo !== c.name ? `<span class="pr" data-goto="${esc(c.repo)}">${esc(c.repo)}</span>` : ''))
+      + `<span class="sq">${sess.map(s => `<i style="background:${kindCol[kindOf(s.status)]}" title="${esc(sessTip(s))}"></i>`).join('')}</span>`
+      + addBtn(c.name, 'b')
+      + (p && !active.some(t => t.project === p) ? `<span class="padd pdel" data-delproj="${esc(p)}" title="delete this project (it has no open tasks)">−</span>` : '') + '</div>'
+      + addForm(c.name, 'b');
+    if (tasks.length && c.files.length) ch += `<div class="sub">yours</div>`;
+    for (const t of tasks) ch += taskRow(t, R);
+    if (p && !tasks.length && !c.files.length) ch += `<div class="fl" style="font:11.5px var(--mono);color:var(--muted)">${q ? 'nothing matches' : 'nothing open'}</div>`;
+    for (const { f, act } of files) {
+      const n = s => f.items.filter(i => i.state === s).length;
+      const fkey = f.repo + '/' + f.file, showAll = tstate.more.has(fkey) || !!q;
+      ch += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open${n('waiting') ? ' · ' + n('waiting') + ' waiting' : ''}${n('later') ? ' · ' + n('later') + ' later' : ''} · ${n('done')} done</span>`
+        + (f.host ? `<span class="ho" title="read from ${esc(f.host)}">@ ${esc(f.host)}</span>` : '')
+        + (f.error ? `<span class="fmt" title="${esc(f.error)}">⚠ local copy</span>` : '')
+        + (f.format !== 'board' ? `<span class="fmt" title="not in the room todo format">${f.format === 'prose' ? 'prose: no items found' : 'table, not a checkbox board'}</span>` : '')
+        + (SERVED && f.next ? `<button class="small wb" data-board="${esc(JSON.stringify([f.repo, f.file, f.host || '']))}" title="a new Claude Code session on ${esc(f.host || 'Local')} (tmux agent-rc, Remote Control), in ${esc(f.repo)}, that works through this file's ${f.next} Next item${f.next > 1 ? 's' : ''} with room todo: check, claim, do, done, until nothing is left to pick">▶ work the board</button>` : '') + '</div>';
+      for (const i of (showAll ? act : act.slice(0, 6))) {
+        const key = fkey + ':' + i.line, on = tstate.ri.has(key);
+        ch += `<div class="ri ${i.state}${on ? ' on' : ''}" data-ri="${esc(key)}" title="${on ? 'click to fold' : 'click for details'}"><span class="st ${i.state}" title="${i.state}">${{ doing: '◐', waiting: '⏸', later: '◦' }[i.state] || '○'}</span><span class="t">${on ? mdCode(i.md || i.text) : esc(i.text)}</span>${i.waitOn ? `<span class="sec" title="waiting on ${esc(i.waitOn)}">⏸ ${esc(i.waitOn)}</span>` : i.claim ? `<span class="sec who" title="claimed with room todo claim, since ${esc(i.since)}">${esc(i.claim)}</span>` : `<span class="sec">${esc(i.section)}</span>`}</div>`;
+        if (on) ch += riDetail(i, f);
+      }
+      if (!q && act.length > 6) ch += `<div class="more" data-more="${esc(fkey)}">${showAll ? 'show fewer' : `+${act.length - 6} more`}</div>`;
+    }
+    ch += '</div>';
+  }
+  h += `<div class="ycols${tstate.closed ? '' : ' one'}"><div class="ymain"><div id="tcards">${ch || `<div class="empty">${q || pf ? 'nothing matches' : 'No tasks and no TODO files found.'}</div>`}</div>${newProjForm()}</div>`;
   if (tstate.closed) {
+    // closed: on the right, grouped by the week it was closed (weeks start Monday); older than last week starts collapsed
+    const closed = all.filter(t => t.state === 'done' && (!pf || t.project === pf) && tMatch(t)).sort((a, b) => (b.done || '').localeCompare(a.done || ''));
     const monday = d => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x.toLocaleDateString('sv'); };
     const thisWk = monday(todayKey()), lastWk = monday(new Date(Date.now() - 7 * 864e5).toLocaleDateString('sv'));
     const weeks = [];
@@ -992,9 +962,16 @@ function renderYours(T, R, grid) {
     if (!weeks.length) h += '<div class="fl" style="font:11.5px var(--mono);color:var(--muted)">nothing closed yet</div>';
     h += '</div></div>';
   }
-  h += '</div>';
-  grid.innerHTML = h;
+  grid.innerHTML = h + '</div>';
+  masonry();
 }
+// the cards keep their own height instead of stretching to the tallest card in their row
+function masonry() {
+  const cards = document.getElementById('tcards');
+  if (!cards) return;
+  for (const el of cards.children) el.style.gridRowEnd = 'span ' + Math.ceil((el.getBoundingClientRect().height + 14) / 2);
+}
+addEventListener('resize', masonry);
 
 document.getElementById('tgrid').addEventListener('click', ev => {
   const a = ev.target.closest('[data-newitem],[data-board],[data-delproj],[data-act],[data-more],[data-ri],[data-goto],[data-pf],[data-jump],[data-add],[data-link],[data-hostp]'); if (!a) return;
@@ -1158,10 +1135,6 @@ document.getElementById('tgrid').addEventListener('keydown', ev => {
     taskAction(['add', p, text]);
   }
   if (ev.key === 'Escape' && ev.target.classList.contains('tnewi')) { tstate.adding = null; renderTasks(); }
-});
-document.getElementById('tview').addEventListener('click', ev => {
-  const v = ev.target.closest('button')?.dataset.v; if (!v) return;
-  tstate.view = v; localStorage.setItem('sb-tview', v); renderTasks();
 });
 
 

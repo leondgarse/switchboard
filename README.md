@@ -42,16 +42,17 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
 
 `tasks/` puts your own task list next to every repo's `TODO.md`, one card per project.
 
-- **Two views.** **Yours** is one list of every task you wrote, across projects: a "next up" top 3, counts
-  (open, doing, ★ high, late, due this week, done this week), project filters and search, then In progress and Next, with
-  Closed in a column on the right (the **closed** box hides it), grouped by week: this week and last week open,
-  older weeks collapsed. Click a checkbox there to reopen a task. Ordering is doing first, then ★, then due date, then oldest. **Repo boards** is one card per project, with your
-  tasks next to that repo's TODO files and live sessions.
+- **One board.** At the top, a "next up" top 3 of your tasks and counts (open, doing, ★ high, late, due this week,
+  done this week); then project filters (each with its open count, yours and its TODO files) and search. Below, one card
+  per project: your open tasks (doing first, then ★, then due date, then oldest), then that repo's TODO files, with its
+  live sessions as squares. Your projects come first, in `tasks.md` order, then repos that only have TODO files.
+  Closed tasks are in a column on the right (the **closed** box hides it), grouped by week: this week and last week
+  open, older weeks collapsed. Click a checkbox there to reopen a task.
 - **Your tasks** live in `tasks/tasks.md`, which is gitignored along with `tasks/reviews.json`; both are created on first use (first imported from Todolist's CSV export: `tasks.py import-todoist <csv>`).
   In the tab: add (start with `! ` for high priority, `- ` to skip Claude's review, or both: `! - …`), tick, ☆ star, and click a task for Start/Pause, a due date, moving
   it to another project, editing the text, or dropping it. Project headings link to repos (`## OCR · repo: ocr-bench`).
-  The `- ` prefix marks a task `review:skip`: it is never reviewed automatically, but **Review now** still works. In Yours, each section is grouped by project.
-  Next keeps a group for every project, even one with nothing open (with `+` to add); such a project also has **−**, which
+  The `- ` prefix marks a task `review:skip`: it is never reviewed automatically, but **Review now** still works.
+  A project keeps its card even with nothing open (`+` on a card adds a task); such a project also has **−**, which
   deletes it with its closed tasks and their reviews (`tasks.py edit project:<name> delete`).
   Dates, priority and the skip mark are kept in the item's comment: `<!-- t:id pri:high review:skip due:2026-12-01 added:… -->`.
 - **Claude reviews each task you add:** is it clear, a one-line restatement, a 3–5 line proposal (with its assumptions
@@ -80,8 +81,8 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   your own tasks stays yours: nothing picks from `tasks.md`.
 - **Repo TODO files** (any `*TODO.md` that git tracks or would track, so a new one counts before its first commit; also in
   repos the last scan hasn't seen yet) are re-read each time the tab opens. They are only read, never written: their open and
-  in-progress items, counts, and a flag on files that aren't in the shared format. Click an item to unfold the lines under it (its Why/Next/Steps); the files are kept by sessions, not edited here. Repo boards hide your closed tasks.
-- **A project can track its repo on another host** (click `@ host` next to its repo in Yours; in `tasks.md`:
+  in-progress items, counts, and a flag on files that aren't in the shared format. Click an item to unfold the lines under it (its Why/Next/Steps); the files are kept by sessions, not edited here. Waiting and Later items are listed after the open ones (⏸ with who it waits on, ◦ later) but not counted as open.
+- **A project can track its repo on another host** (click `@ host` next to its repo on its card; in `tasks.md`:
   `## RSTN · repo: rstn_local · host: RTX`, host names from cc-menubar's config). Its repo's TODO files are then read
   from `~/workspace/<repo>` on that host over SSH (reused for 60 s;
   if the host is down the local copy is shown, flagged), and its reviews run `claude -p` there (`~/.local/bin/claude` first, where Claude Code's installer puts the current

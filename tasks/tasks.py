@@ -370,9 +370,10 @@ def parse_todo(path, text=None):
             elif k == "later":
                 x["state"] = "later"
     boxes = sum(1 for x in items if x["kind"] == "box")
-    if boxes >= 3:   # a checkbox board: its tables are notes, not tasks
+    board = boxes >= 3 or (boxes and boxes == len(items))   # a small board with only checkbox items counts too
+    if board:   # a checkbox board: its tables are notes, not tasks
         items = [x for x in items if x["kind"] == "box"]
-    fmt = "board" if boxes >= 3 else ("table" if items else "prose")
+    fmt = "board" if board else ("table" if items else "prose")
     return items, fmt
 
 
