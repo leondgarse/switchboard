@@ -188,13 +188,13 @@
   .ysec .pg { margin: 8px 0 14px; padding: 4px 0 2px 10px; border-left: 2px solid #3a3d47; }
   .ysec .pg:last-child { margin-bottom: 4px; }
   .ysec .pgh { display: flex; gap: 8px; align-items: baseline; font: 600 12px var(--mono); color: var(--text); margin: 0 0 4px; }
-  .ysec .pgh span[data-pf] { cursor: pointer; } .ysec .pgh span[data-pf]:hover { color: var(--accent); }
-  .ysec .pgr { font: 10.5px var(--mono); color: var(--muted); font-weight: 400; } .ysec .pgn { font: 10.5px var(--mono); color: var(--muted); font-weight: 400; margin-left: auto; }
-  .ysec .pgr.ho:not(.none) { color: #7fd8d0; }
-  .ysec .pgr.lk { cursor: pointer; } .ysec .pgr.lk:hover { color: var(--accent); } .ysec .pgr.none { opacity: .55; }
-  .ysec .pgh select { background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: 10.5px var(--mono); padding: 0 2px; }
+  .pcard .ph .pn[data-pf] { cursor: pointer; } .pcard .ph .pn[data-pf]:hover { color: var(--accent); }
+  .pgr { font: 11px var(--mono); color: var(--muted); font-weight: 400; } .ysec .pgn { font: 10.5px var(--mono); color: var(--muted); font-weight: 400; margin-left: auto; }
+  .pgr.ho:not(.none) { color: #7fd8d0; }
+  .pgr.lk { cursor: pointer; } .pgr.lk:hover { color: var(--accent); } .pgr.none { opacity: .55; }
+  .pcard .ph select { background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: 10.5px var(--mono); padding: 0 2px; }
   .padd { font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 15px; cursor: pointer; letter-spacing: 0; text-transform: none; }
-  .padd:hover { color: var(--accent); border-color: var(--accent); } .padd.pdel:hover { color: var(--danger); border-color: var(--danger); } .pcard .sub .padd { margin-left: auto; }
+  .padd:hover { color: var(--accent); border-color: var(--accent); } .padd.pdel:hover { color: var(--danger); border-color: var(--danger); }
   .tnew { margin: 2px 0 6px; } .tnew input { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: 12px var(--mono); }
   .tnew input:focus { outline: 1px solid var(--accent); }
   .ysec .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
@@ -818,7 +818,7 @@ function sendMenu(t) {
     + ts.map(s => `<option value="${esc(s.id)}">${esc(s.label)}@${esc(s.host)} · ${word[s.kind] || 'status unknown'}${(s.polling || []).some(p => p.startsWith('listen')) ? ' · listening' : ''}</option>`).join('')
     + (ts.length > 1 ? `<option value="all">all ${ts.length} (notice only)</option>` : '') + '</select>';
 }
-// the repo next to a project's name in "Yours": click it to pick another one (tasks.py edit <id> repo=…)
+// the repo next to a project's name on its card: click it to pick another one (tasks.py edit <id> repo=…)
 function repoLabel(p, repo, host) {
   if (tstate.linking === p) {
     const there = (window.TASKS.host_repos || {})[host] || [];   // repos checked out on the project's host
