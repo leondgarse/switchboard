@@ -4,6 +4,7 @@
   tasks.py import-todoist dashboard.csv     add a Todoist CSV export to tasks.md (deduplicated)
   tasks.py add "<project>" "<task text>"    add one task (then reviews it in the background)
   tasks.py set <id> open|doing|done|dropped change a task's state
+  tasks.py edit project:<name> delete       delete a project that has no open tasks (and its closed ones)
   tasks.py edit <id> key=value …            change text=, project=, pri=high|"", review=skip|"" or due=YYYY-MM-DD|""
                                             (q=<question> a=<answer>|"" answers a review question; no new review)
                                             (repo=<folder under ~/workspace>|"" relinks the task's whole project)
@@ -266,6 +267,23 @@ def edit_task(t, tasks, changes):
             t["due"] = v
         else:
             raise SystemExit(f"can't set {kv!r}")
+
+
+def delete_project(project):
+    """Remove a project with no open tasks: its heading, its closed tasks, and their reviews."""
+    tasks = load_tasks()
+    mine = [t for t in tasks if t["project"] == project]
+    if not mine:
+        raise SystemExit(f"no project {project!r}")
+    if any(t["state"] in ("open", "doing") for t in mine):
+        raise SystemExit(f"{project} still has open tasks: close or move them first")
+    write_tasks([t for t in tasks if t["project"] != project])
+    reviews = load_reviews()
+    if any(t["id"] in reviews for t in mine):
+        for t in mine:
+            reviews.pop(t["id"], None)
+        REVIEWS.write_text(json.dumps(reviews, indent=1, ensure_ascii=False) + "\n")
+    print(f"deleted {project} ({len(mine)} closed task(s))")
 
 
 def import_todoist(path):
@@ -731,6 +749,11 @@ def main():
         if "--no-review" not in a and t["review"] != "skip":   # review in the background, so adding returns at once
             subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "review", t["id"]], start_new_session=True,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif cmd == "edit" and a and a[0].startswith("project:"):   # edit project:<name> delete
+        if a[1:] != ["delete"]:
+            raise SystemExit("usage: tasks.py edit project:<name> delete")
+        delete_project(a[0][len("project:"):])
+        collect()
     elif cmd in ("set", "edit"):
         tasks = load_tasks()
         t = next((x for x in tasks if x["id"] == a[0]), None)

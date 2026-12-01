@@ -200,7 +200,7 @@
   .ysec .pgr.lk { cursor: pointer; } .ysec .pgr.lk:hover { color: var(--accent); } .ysec .pgr.none { opacity: .55; }
   .ysec .pgh select { background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: 10.5px var(--mono); padding: 0 2px; }
   .padd { font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 15px; cursor: pointer; letter-spacing: 0; text-transform: none; }
-  .padd:hover { color: var(--accent); border-color: var(--accent); } .pcard .sub .padd { margin-left: auto; }
+  .padd:hover { color: var(--accent); border-color: var(--accent); } .padd.pdel:hover { color: var(--danger); border-color: var(--danger); } .pcard .sub .padd { margin-left: auto; }
   .tnew { margin: 2px 0 6px; } .tnew input { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: 12px var(--mono); }
   .tnew input:focus { outline: 1px solid var(--accent); }
   .ysec .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
@@ -956,10 +956,14 @@ function renderYours(T, R, grid) {
     + `<input type="search" id="tq" placeholder="search…" value="${esc(tstate.q || '')}"><label><input type="checkbox" id="tclosed"${tstate.closed ? ' checked' : ''}>closed</label></div>`;
   // within a section, one group per project (in tasks.md order), each with its own heading
   const order = [...new Set(all.map(t => t.project))];
-  const groups = list => order.map(p => [p, list.filter(t => t.project === p)]).filter(([, l]) => l.length);
+  // "next" keeps a group for every project, even one with nothing open (unless a search narrows the list); such a
+  // group has − to delete the project
+  const groups = (list, keep) => order.map(p => [p, list.filter(t => t.project === p)]).filter(([p, l]) => l.length || (keep && (!pf || p === pf)));
+  const first = p => all.find(t => t.project === p);
   const sec = (title, list, empty) => `<div class="ysec"><div class="sub">${title} · ${list.length}</div>`
-    + (groups(list).map(([p, l]) => `<div class="pg"><div class="pgh"><span data-pf="${esc(p)}">${esc(p)}</span>`
-      + repoLabel(p, l[0].repo, l[0].host) + hostLabel(p, l[0].repo, l[0].host) + `<span class="pgn">${l.length}</span>${addBtn(p, title)}</div>`
+    + (groups(list, title === 'next' && !q).map(([p, l]) => `<div class="pg"><div class="pgh"><span data-pf="${esc(p)}">${esc(p)}</span>`
+      + repoLabel(p, first(p).repo, first(p).host) + hostLabel(p, first(p).repo, first(p).host) + `<span class="pgn">${l.length}</span>${addBtn(p, title)}`
+      + (title === 'next' && !active.some(t => t.project === p) ? `<span class="padd pdel" data-delproj="${esc(p)}" title="delete this project (it has no open tasks)">−</span>` : '') + '</div>'
       + addForm(p, title) + l.map(t => taskRow(t, R)).join('') + '</div>').join('')
       || `<div class="fl" style="font:11.5px var(--mono);color:var(--muted)">${empty}</div>`) + '</div>';
   h += `<div class="ycols${tstate.closed ? '' : ' one'}"><div class="ymain">`;
@@ -993,7 +997,7 @@ function renderYours(T, R, grid) {
 }
 
 document.getElementById('tgrid').addEventListener('click', ev => {
-  const a = ev.target.closest('[data-newitem],[data-act],[data-more],[data-ri],[data-goto],[data-pf],[data-jump],[data-add],[data-link],[data-hostp]'); if (!a) return;
+  const a = ev.target.closest('[data-newitem],[data-board],[data-delproj],[data-act],[data-more],[data-ri],[data-goto],[data-pf],[data-jump],[data-add],[data-link],[data-hostp]'); if (!a) return;
   if (a.dataset.hostp !== undefined) {
     if (!SERVED) return alert('Choosing a host needs cc-menubar\'s board or serve.py.');
     tstate.hosting = a.dataset.hostp; renderTasks();
@@ -1020,6 +1024,12 @@ document.getElementById('tgrid').addEventListener('click', ev => {
     const [repo, file, line, host] = JSON.parse(a.dataset.newitem);
     if (confirm(`Start a new Claude Code session on ${host || 'Local'} in ${repo}, with ${file}:${line} as the first prompt?\n\nIt opens in the background in tmux session agent-rc with Remote Control on, and shows in Sessions. It is told to claim the item (room todo claim) and mark it done with the evidence.`))
       taskAction(['send', 'item', repo, file, line, host]);
+    return;
+  }
+  if (a.dataset.delproj !== undefined) {
+    const p = a.dataset.delproj, n = window.TASKS.tasks.filter(t => t.project === p).length;
+    if (confirm(`Delete the project "${p}"?\n\nIt has no open tasks; its ${n} closed task${n === 1 ? '' : 's'} (and their reviews) go from tasks.md too.`))
+      taskAction(['edit', 'project:' + p, 'delete']);
     return;
   }
   if (a.dataset.board) {
