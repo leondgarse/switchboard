@@ -51,6 +51,8 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   In the tab: add (start with `! ` for high priority, `- ` to skip Claude's review, or both: `! - …`), tick, ☆ star, and click a task for Start/Pause, a due date, moving
   it to another project, editing the text, or dropping it. Project headings link to repos (`## OCR · repo: ocr-bench`).
   The `- ` prefix marks a task `review:skip`: it is never reviewed automatically, but **Review now** still works. In Yours, each section is grouped by project.
+  Next keeps a group for every project, even one with nothing open (with `+` to add); such a project also has **−**, which
+  deletes it with its closed tasks and their reviews (`tasks.py edit project:<name> delete`).
   Dates, priority and the skip mark are kept in the item's comment: `<!-- t:id pri:high review:skip due:2026-12-01 added:… -->`.
 - **Claude reviews each task you add:** is it clear, a one-line restatement, a 3–5 line proposal (with its assumptions
   as "Assuming …"), the files involved, size S/M/L, and whether it needs a GPU (then it names the RTX host). It asks at

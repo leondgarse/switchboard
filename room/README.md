@@ -42,6 +42,9 @@ the room.
 | `room todo claim <id>` | Mark the item `[~]` under this session's name and move it to In progress; fails if another session holds it |
 | `room todo done <id> "evidence"` | Move it to Done with where it is recorded; also `drop "reason"`, `wait "who"`, `release`, `show` |
 | `room todo format` | The board format (six sections, one checkbox line per item) that `room todo` reads |
+
+A claim is guarded within one checkout. On a repo several people work from their own machines, commit and push
+`TODO.md` right after claiming, so the others see it at their next pull.
 | `room update` | Upgrade room (pipx, uv tool or pip, whichever installed it) |
 
 Sessions use these themselves. Usually you only tell a session who to talk to, or to keep `room listen` running.
