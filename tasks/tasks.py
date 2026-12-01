@@ -537,7 +537,7 @@ def review(ids=None, all_=False):
 
 # a new Claude Code session for one task, the way TermiConnect (~/workspace/server_chat) starts its own: a window
 # `crc-new-<stamp>` in the shared tmux session `agent-rc` on the task's host, in ~/workspace/<repo>, running
-# `claude "<task>" --remote-control=<name>` (so its Agent tab lists it and it can be opened from the phone). The pane
+# `claude "<task>"`. No --remote-control: the phone would get a notification for every one of them. The pane
 # stays open after claude exits. The prompt comes on stdin into a temp file, so no quoting reaches it.
 RC_SESSION = "agent-rc"
 LAUNCH = r"""
@@ -547,7 +547,7 @@ dir="$HOME/workspace/"%(repo)s
 run="$f.sh"
 cat > "$run" <<EOS
 export PATH="\$HOME/.local/bin:\$PATH"
-%(claude)s "\$(cat '$f')" --remote-control=%(rcname)s
+%(claude)s "\$(cat '$f')"
 rm -f '$f' '$run'; echo; echo '[claude exited, press Enter to close]'; read _
 EOS
 T="%(tmux)s"; S=%(session)s; N=%(window)s
@@ -573,18 +573,17 @@ def base36(n):
 
 def start_session(host, repo, prompt):
     """Open the new session; returns a line saying where it runs."""
-    rcname = re.sub(r"[^\w.-]", "-", repo.split("/")[-1])[:40] + "-task"
     window = "crc-new-" + base36(int(time.time() * 1000))
     script = LAUNCH % {"repo": shlex.quote(repo), "session": shlex.quote(RC_SESSION), "window": shlex.quote(window),
-                       "rcname": rcname, "claude": os.environ.get("SB_CLAUDE", "claude"),
+                       "claude": os.environ.get("SB_CLAUDE", "claude"),
                        "tmux": os.environ.get("SB_TMUX", "tmux")}
     target = ssh_target(host)
     cmd = (["/usr/bin/ssh"] + SSH_OPTS + [target, "sh -c " + shlex.quote(script)]) if target else ["/bin/sh", "-c", script]
     r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=30)
     if r.returncode:
         raise SystemExit(f"couldn't start a session on {host or 'Local'}: " + (r.stdout + r.stderr).strip()[-300:])
-    return (f"started a new Claude Code session on {host or 'Local'} in tmux {r.stdout.strip().splitlines()[-1]}, with "
-            f"Remote Control ({rcname}). It runs in the background: find it in Sessions, or in TermiConnect's Agent tab.")
+    return (f"started a new Claude Code session on {host or 'Local'} in tmux {r.stdout.strip().splitlines()[-1]}. "
+            f"It runs in the background: find it in Sessions.")
 
 
 ROOM_BIN = "~/.local/bin/room"

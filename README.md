@@ -66,8 +66,8 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   repo's live sessions (idle ones first, with host and status) and it arrives as an ask, so the session handles it,
   replies, and wakes if it runs `room listen`; or pick "all" for a notice to every live session of the repo; or **a new session** on the project's host, in its repo, with the task and
   proposal as the first prompt (the task is marked doing). It starts the way TermiConnect (`../server_chat`) does: a
-  window `crc-new-<stamp>` in the tmux session `agent-rc`, `claude … --remote-control=<repo>-task`, so its Agent tab
-  lists it and the phone can open it. An unfolded repo TODO item has **Start a new session** too, told to claim the item
+  window `crc-new-<stamp>` in the tmux session `agent-rc`, `claude …` (without Remote Control, so the phone isn't
+  notified for each one). An unfolded repo TODO item has **Start a new session** too, told to claim the item
   with `room todo claim` and close it with `room todo done` and the evidence.
 - **Sessions pick and close repo TODO items with `room todo`** (in the room package, no server needed):
   `ready` lists In progress (who holds what) and the Next items free to pick, each with an id from its bold title;
