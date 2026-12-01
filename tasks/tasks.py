@@ -362,8 +362,11 @@ def parse_todo(path, text=None):
     for x in items:   # as `room todo` sees them: Waiting (Blocked, "(waiting: …)") and Later items aren't open work
         if x["state"] == "open":
             k = kind_of(x["section"])
-            if k == "waiting" or re.search(r"\(waiting: [^)]+\)\s*$", x.get("md", "")):
+            w = re.search(r"\(waiting: ([^)]+)\)\s*$", x.get("md", ""))
+            if k == "waiting" or w:
                 x["state"] = "waiting"
+                if w:
+                    x["waitOn"] = w.group(1)
             elif k == "later":
                 x["state"] = "later"
     boxes = sum(1 for x in items if x["kind"] == "box")
@@ -733,7 +736,7 @@ def collect():
     for f in todos:   # the board only unfolds open and in-progress items: keep the page data small
         f["next"] = sum(1 for i in f["items"] if i["state"] == "open" and kind_of(i["section"]) == "next")   # what `room todo ready` would offer
         for i in f["items"]:
-            if i["state"] not in ("open", "doing"):
+            if i["state"] not in ("open", "doing", "waiting", "later"):
                 i.pop("md", None), i.pop("detail", None)
     data = {"generated": time.time(), "tasks": tasks, "reviews": load_reviews(), "todos": todos,
             "hosts": list(hosts()), "local_repos": sorted(n["id"] for n in repo_list()),

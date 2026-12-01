@@ -206,7 +206,7 @@
   .ysec .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
   .ri { display: flex; gap: 8px; padding: 2px 2px; font: 11.5px var(--mono); color: #c9ccd3; cursor: pointer; }
   .ri:hover { color: var(--text); } .ri .st { flex: none; width: 14px; }
-  .ri .st.doing { color: var(--s-work); } .ri .sec.who { color: var(--s-work); } .pcard .sub .wb { margin-left: auto; flex: none; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; padding: 0 6px; } .ri .sec { color: var(--muted); margin-left: auto; flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ri .st.doing { color: var(--s-work); } .ri .sec.who { color: var(--s-work); } .ri.waiting .t, .ri.later .t { color: var(--muted); } .ri .st.waiting { color: var(--s-wait); } .pcard .sub .wb { margin-left: auto; flex: none; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; padding: 0 6px; } .ri .sec { color: var(--muted); margin-left: auto; flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ri .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ri.on .t { white-space: normal; color: var(--text); }
   .rid { margin: 2px 0 8px 24px; padding: 6px 10px; border-left: 2px solid var(--line); font: 11.5px/1.5 var(--mono); color: #c9ccd3; }
@@ -902,7 +902,7 @@ function renderTasksInner() {
       for (const t of c.tasks.slice().sort(cmpTasks)) h += taskRow(t, R);
     }
     for (const f of c.files) {
-      const act = f.items.filter(i => i.state === 'doing').concat(f.items.filter(i => i.state === 'open'));
+      const act = ['doing', 'open', 'waiting', 'later'].flatMap(st => f.items.filter(i => i.state === st));   // waiting/later are listed (what blocks), not counted as open
       const n = s => f.items.filter(i => i.state === s).length;
       const fkey = f.repo + '/' + f.file, showAll = tstate.more.has(fkey);
       h += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open${n('waiting') ? ' · ' + n('waiting') + ' waiting' : ''}${n('later') ? ' · ' + n('later') + ' later' : ''} · ${n('done')} done</span>`
@@ -912,7 +912,7 @@ function renderTasksInner() {
         + (SERVED && f.next ? `<button class="small wb" data-board="${esc(JSON.stringify([f.repo, f.file, f.host || '']))}" title="a new Claude Code session on ${esc(f.host || 'Local')} (tmux agent-rc, Remote Control), in ${esc(f.repo)}, that works through this file's ${f.next} Next item${f.next > 1 ? 's' : ''} with room todo: check, claim, do, done, until nothing is left to pick">▶ work the board</button>` : '') + '</div>';
       for (const i of (showAll ? act : act.slice(0, 6))) {
         const key = fkey + ':' + i.line, on = tstate.ri.has(key);
-        h += `<div class="ri${on ? ' on' : ''}" data-ri="${esc(key)}" title="${on ? 'click to fold' : 'click for details'}"><span class="st ${i.state}">${i.state === 'doing' ? '◐' : '○'}</span><span class="t">${on ? mdCode(i.md || i.text) : esc(i.text)}</span>${i.claim ? `<span class="sec who" title="claimed with room todo claim, since ${esc(i.since)}">${esc(i.claim)}</span>` : `<span class="sec">${esc(i.section)}</span>`}</div>`;
+        h += `<div class="ri ${i.state}${on ? ' on' : ''}" data-ri="${esc(key)}" title="${on ? 'click to fold' : 'click for details'}"><span class="st ${i.state}" title="${i.state}">${{ doing: '◐', waiting: '⏸', later: '◦' }[i.state] || '○'}</span><span class="t">${on ? mdCode(i.md || i.text) : esc(i.text)}</span>${i.waitOn ? `<span class="sec" title="waiting on ${esc(i.waitOn)}">⏸ ${esc(i.waitOn)}</span>` : i.claim ? `<span class="sec who" title="claimed with room todo claim, since ${esc(i.since)}">${esc(i.claim)}</span>` : `<span class="sec">${esc(i.section)}</span>`}</div>`;
         if (on) h += riDetail(i, f);
       }
       if (act.length > 6) h += `<div class="more" data-more="${esc(fkey)}">${showAll ? 'show fewer' : `+${act.length - 6} more`}</div>`;
