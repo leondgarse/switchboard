@@ -195,6 +195,7 @@
   .pcard .ph select { background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: 10.5px var(--mono); padding: 0 2px; }
   .padd { font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 15px; cursor: pointer; letter-spacing: 0; text-transform: none; }
   .padd:hover { color: var(--accent); border-color: var(--accent); } .padd.pdel:hover { color: var(--danger); border-color: var(--danger); }
+  .ti .tedit { flex: 1; min-width: 0; } .ti .tediti { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; font: 12px var(--mono); }
   .tnew { margin: 2px 0 6px; } .tnew input { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: 12px var(--mono); }
   .tnew input:focus { outline: 1px solid var(--accent); }
   .ysec .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
@@ -712,7 +713,7 @@ function renderRoom() {
 }
 
 // ---------- tasks tab ----------
-const tstate = { ri: new Set(), qa: {}, np: { p: '', t: '' }, linking: '', hosting: '', adding: null, open: new Set(), more: new Set(), project: '', q: '', closed: localStorage.getItem('sb-tclosed') !== '0' };
+const tstate = { ri: new Set(), qa: {}, np: { p: '', t: '' }, linking: '', hosting: '', adding: null, editing: null, open: new Set(), more: new Set(), project: '', q: '', closed: localStorage.getItem('sb-tclosed') !== '0' };
 function reloadTasks(force) {
   const sc = document.createElement('script');
   sc.src = 'tasks/tasks.js?' + Date.now();
@@ -769,7 +770,9 @@ function taskRow(t, R, opts = {}) {
   if (t.state === 'done' && t.done) chip += `<span class="tc due">${t.done.slice(5)}</span>`;
   let h = `<div class="ti${done || t.state === 'dropped' ? ' done' : ''}" data-tid="${t.id}"><span class="cb" data-act="toggle" title="${done ? 'reopen' : 'mark done'}"></span>`
     + `<span class="star${t.pri === 'high' ? ' on' : ''}" data-act="pri" title="high priority">${t.pri === 'high' ? '★' : '☆'}</span>`
-    + `<span class="tx" data-act="expand" title="click for details · double-click to edit">${mdInline(t.text)}</span>`
+    + (tstate.editing && tstate.editing.id === t.id
+      ? `<form class="tedit"><input class="tediti" value="${esc(tstate.editing.v)}" title="Enter saves, Esc cancels" autocomplete="off"></form>`
+      : `<span class="tx" data-act="expand" title="click for details · double-click to edit">${mdInline(t.text)}</span>`)
     + (opts.project ? `<span class="pj" data-pf="${esc(t.project)}" title="show only ${esc(t.project)}">${esc(t.project)}</span>` : '')
     + `<span class="chips2">${chip}</span></div>`;
   if (!isOpen) return h;
@@ -857,12 +860,14 @@ function renderTasks() {
   // a refresh (every 8s) rebuilds the board: keep focus and the cursor in whichever text box had them
   const a = tstate.adding, el = document.activeElement;
   const sel = el && el.tagName === 'INPUT' && /^(text|search)$/.test(el.type) && document.getElementById('tgrid').contains(el)
-    ? (el.id ? '#' + el.id : el.classList.contains('tnewi') ? '.tnewi' : '') : '';
+    ? (el.id ? '#' + el.id : el.classList.contains('tnewi') ? '.tnewi' : el.classList.contains('tediti') ? '.tediti' : '') : '';
   const caret = sel ? [el.selectionStart, el.selectionEnd, el.selectionDirection] : null;
   renderTasksInner();
-  const i = sel ? document.querySelector('#tgrid ' + sel) : a && a.focus && document.querySelector('#tgrid .tnewi');
+  const e = tstate.editing;
+  const i = sel ? document.querySelector('#tgrid ' + sel) : a && a.focus ? document.querySelector('#tgrid .tnewi') : e && e.focus && document.querySelector('#tgrid .tediti');
   if (i) { i.focus(); caret ? i.setSelectionRange(...caret) : i.setSelectionRange(i.value.length, i.value.length); }
   if (a) a.focus = false;
+  if (e) e.focus = false;
 }
 function renderTasksInner() {
   const T = window.TASKS, grid = document.getElementById('tgrid'), meta = document.getElementById('tmeta');
@@ -1019,7 +1024,13 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   const id = a.dataset.tid || a.closest('[data-tid]')?.dataset.tid || a.closest('.tdet')?.previousElementSibling?.dataset.tid;
   const t = window.TASKS.tasks.find(x => x.id === id); if (!t) return;
   const act = a.dataset.act;
-  if (act === 'expand') { tstate.open.has(id) ? tstate.open.delete(id) : tstate.open.add(id); return renderTasks(); }
+  if (act === 'expand') {   // a second click on the same text within 400ms edits it in place (the board re-renders on each click, so no dblclick event)
+    const now = Date.now(), dbl = tstate.lastTx && tstate.lastTx.id === id && now - tstate.lastTx.at < 400;
+    tstate.lastTx = dbl ? null : { id, at: now };
+    tstate.open.has(id) ? tstate.open.delete(id) : tstate.open.add(id);
+    if (dbl && SERVED) return editText(t);
+    return renderTasks();
+  }
   if (act === 'due' || act === 'move' || act === 'sendto') return;   // handled on change
   if (!SERVED) return;
   const set = (state) => {
@@ -1039,17 +1050,15 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   if (act === 'drop' && confirm('Drop this task? (it stays in tasks.md as [-])')) set('dropped');
   if (act === 'rereview') { delete window.TASKS.reviews[id]; renderTasks(); taskAction(['review', id]); }
 });
-function editText(t) {
-  const v = prompt('Task text:', t.text);
-  if (v && v.trim() && v.trim() !== t.text) { t.text = v.trim(); renderTasks(); taskAction(['edit', t.id, 'text=' + t.text]); }
+// editing a task's text in place, on its line (tstate.editing = { id, v }): Enter or leaving the box saves, Esc cancels
+function editText(t) { getSelection()?.removeAllRanges(); tstate.editing = { id: t.id, v: t.text, focus: true }; renderTasks(); }
+function saveEdit() {
+  const e = tstate.editing; if (!e) return;
+  tstate.editing = null;
+  const t = window.TASKS.tasks.find(x => x.id === e.id), v = e.v.split(/\s+/).join(' ').trim();
+  if (t && v && v !== t.text) { t.text = v; taskAction(['edit', t.id, 'text=' + v]); }
+  renderTasks();
 }
-// double-click a task's text to edit it (its two clicks have already opened and closed the details)
-document.getElementById('tgrid').addEventListener('dblclick', ev => {
-  const id = ev.target.closest('.ti .tx')?.closest('.ti')?.dataset.tid, t = id && window.TASKS.tasks.find(x => x.id === id);
-  if (!t || !SERVED) return;
-  getSelection()?.removeAllRanges();
-  editText(t);
-});
 // answering a review question: tasks.py edit <id> q=… a=… saves it under the task in tasks.md (no new review: the
 // answers go along with Send to…, and the session settles the rest; Review now still re-reviews with them)
 // a review counts as clear once you have answered each of its questions
@@ -1109,6 +1118,7 @@ document.getElementById('tgrid').addEventListener('change', ev => {
 document.getElementById('tgrid').addEventListener('input', ev => {
   if (ev.target.id === 'tq') { tstate.q = ev.target.value; renderTasks(); }
   if (ev.target.classList.contains('tnewi') && tstate.adding) tstate.adding.v = ev.target.value;
+  if (ev.target.classList.contains('tediti') && tstate.editing) tstate.editing.v = ev.target.value;
   if (ev.target.id === 'npp') tstate.np.p = ev.target.value;
   const qf = ev.target.closest('form.qa'), qid = qf && qf.closest('.tdet')?.previousElementSibling?.dataset.tid;
   if (qf && qid) tstate.qa[qid + '\n' + qf.dataset.q] = ev.target.value;
@@ -1122,6 +1132,7 @@ document.getElementById('tgrid').addEventListener('submit', ev => {
     if (t && v) answerQ(t, ev.target.dataset.q, v);
     return;
   }
+  if (ev.target.classList.contains('tedit')) { ev.preventDefault(); return saveEdit(); }
   if (!ev.target.classList.contains('tnew') || !tstate.adding) return;
   ev.preventDefault();
   const { p, v } = tstate.adding, text = v.trim();
@@ -1130,6 +1141,7 @@ document.getElementById('tgrid').addEventListener('submit', ev => {
   if (text) taskAction(['add', p, text]);
 });
 document.getElementById('tgrid').addEventListener('focusout', ev => {
+  if (ev.target.classList?.contains('tediti') && tstate.editing) setTimeout(() => { if (tstate.editing && !document.activeElement?.classList.contains('tediti')) saveEdit(); }, 150);
   if (ev.target.classList?.contains('prepo') && tstate.linking) setTimeout(() => { if (tstate.linking && !document.activeElement?.classList.contains('prepo')) { tstate.linking = ''; renderTasks(); } }, 150);
   if (ev.target.classList?.contains('phost') && tstate.hosting) setTimeout(() => { if (tstate.hosting && !document.activeElement?.classList.contains('phost')) { tstate.hosting = ''; renderTasks(); } }, 150);
 });
@@ -1146,6 +1158,7 @@ document.getElementById('tgrid').addEventListener('keydown', ev => {
     taskAction(['add', p, text]);
   }
   if (ev.key === 'Escape' && ev.target.classList.contains('tnewi')) { tstate.adding = null; renderTasks(); }
+  if (ev.key === 'Escape' && ev.target.classList.contains('tediti')) { tstate.editing = null; renderTasks(); }
 });
 
 
