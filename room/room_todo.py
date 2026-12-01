@@ -184,7 +184,7 @@ class Board:
         open_ = [it for it in self.items if it["mark"] == " "]
         n = sum(1 for it in open_ if it["section"]["kind"] == "waiting" and not it["waiting"])
         if n:
-            out.append(f"{n} item(s) under Waiting name no one they wait on, no \"(waiting: who)\" (a lost heading?)")
+            out.append(f"{n} item(s) under Waiting don't end their first line with \"(waiting: who)\" (a lost heading, or a wrapped item?)")
         n = sum(1 for it in open_ if it["waiting"] and it["section"]["kind"] != "waiting")
         if n:
             out.append(f"{n} item(s) end \"(waiting: …)\" outside Waiting: move them there")
