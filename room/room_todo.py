@@ -172,6 +172,27 @@ class Board:
             return "waiting"
         return it["section"]["kind"] if it["section"]["kind"] in ("next", "later") else "other"
 
+    def problems(self):
+        """Mistakes that change what `ready` offers without any error: a lost or unknown heading, Waiting items that
+        name no one, "(waiting: …)" items outside Waiting, open items under Done or Rejected."""
+        out = []
+        known = [t.lower() for _, t, _ in KINDS]
+        odd = [s["title"] for s in self.sections
+               if not any(re.match(re.escape(k) + r"(\W|$)", s["title"].lower()) for k in known)]
+        if odd:
+            out.append("sections not in the format (their open items are never picked): " + ", ".join(odd))
+        open_ = [it for it in self.items if it["mark"] == " "]
+        n = sum(1 for it in open_ if it["section"]["kind"] == "waiting" and not it["waiting"])
+        if n:
+            out.append(f"{n} item(s) under Waiting name no one they wait on, no \"(waiting: who)\" (a lost heading?)")
+        n = sum(1 for it in open_ if it["waiting"] and it["section"]["kind"] != "waiting")
+        if n:
+            out.append(f"{n} item(s) end \"(waiting: …)\" outside Waiting: move them there")
+        n = sum(1 for it in open_ if it["section"]["kind"] in ("done", "dropped"))
+        if n:
+            out.append(f"{n} open [ ] item(s) under Done or Rejected")
+        return out
+
     def find(self, ident):
         hits = [it for it in self.items if it["id"].startswith(ident.lower())] if len(ident) >= 3 else []
         if not hits:
@@ -327,6 +348,8 @@ def cmd_ready(a, room):
         print("\nAlso: " + ", ".join(f"{n} {k}" for k, n in rest.items() if n) +
               " (--all lists them; open items outside a Next section are never picked)")
     print(f"\nDone {len(by.get('done', []))}, rejected {len(by.get('dropped', []))}.")
+    for p in b.problems():
+        print("Check the board: " + p)
 
 
 def cmd_show(a, room):

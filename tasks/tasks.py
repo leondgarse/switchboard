@@ -308,10 +308,10 @@ def import_todoist(path):
 def parse_todo(path, text=None):
     """A TODO file's items as `room todo` reads them (room_todo.Board), for the board: state, text, the item's markdown
     (md) and the lines under it (detail, shown when it is unfolded), section, line, id, claim, what it waits on, and
-    whether `room todo ready` would offer it (pick). The format is "board", or "loose" when the file has sections
-    outside the format (listed in loose)."""
+    whether `room todo ready` would offer it (pick). The format is "board", or "loose" when `room todo ready` would
+    report problems with the file (listed in loose: unknown sections, Waiting items that name no one, …)."""
     sys.path.insert(0, str(ROOT_DIR / "room"))
-    from room_todo import Board, KINDS
+    from room_todo import Board
     b = Board(path or "TODO.md", text)
     shown = {"next": "open", "other": "open"}   # Next and the file's own sections are open work; the rest by name
     items = []
@@ -322,9 +322,8 @@ def parse_todo(path, text=None):
                       "line": it["line"] + 1, "id": it["id"], "pick": st == "next",
                       **({"claim": it["claim"][0], "since": it["claim"][1]} if it["claim"] else {}),
                       **({"waitOn": it["waiting"]} if it["waiting"] else {})})
-    titles = [t.lower() for _, t, _ in KINDS]
-    loose = [s["title"] for s in b.sections if s["title"].lower() not in titles]
-    return items, ("loose" if loose else "board" if items else "empty"), loose
+    problems = b.problems()   # as `room todo ready` reports them
+    return items, ("loose" if problems else "board" if items else "empty"), problems
 
 
 def clean(s):
