@@ -12,6 +12,8 @@
   tasks.py send <id> [<session id>|all|new] post a task to one live session of its repo (as an ask), to all of them,
                                             or to a new session (a tmux window on the task's host, in its repo)
   tasks.py send item <repo> <file> <line> [<host>]   a new session for one item of a repo's TODO file
+  tasks.py send board <repo> <file> [<host>]         a new session that works through a repo's TODO file
+                                            (with `room todo ready/claim/done`, until nothing is left to pick)
   tasks.py review [<id>…] [--all]           ask Claude whether new tasks are clear + for a short proposal
   tasks.py collect                          read tasks.md and the repos' TODO.md files into tasks.js
 
@@ -59,6 +61,7 @@ def show_answer(a, review=False):
     s = ("(owner: your call; pick a sensible default and state it as an assumption)" if review else
          "left to you: keep the proposal's assumption (or a sensible default) and say which you took")
     return s + (f"; the owner's hint: {hint}" if hint else "")
+CLAIM_RE = re.compile(r"\(since (\d{4}-\d\d-\d\d)(?:, ([^)]+))?\)\s*$")   # an In progress item's claim (room_todo.CLAIM)
 ITEM_RE = re.compile(r"^- \[([ ~xX-])\]\s+(.*?)\s*(?:<!--\s*t:(\w+)((?:\s+\w+:\S+)*)\s*-->)?\s*$")
 META = ("pri", "review", "due", "added", "since", "done")   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
 
@@ -315,6 +318,9 @@ def parse_todo(path, text=None):
             st = STATES[m.group(1)]
             cur = {"state": st, "text": clean(m.group(2)), "md": m.group(2).strip()[:2000], "detail": [],
                    "section": section, "line": i, "kind": "box"}
+            c = CLAIM_RE.search(m.group(2)) if st == "doing" else None
+            if c:   # "(since 2026-12-01, ocr-bench-70@RTX)", written by `room todo claim`
+                cur["since"], cur["claim"] = c.group(1), c.group(2) or ""
             items.append(cur)
             continue
         if cur and line[:1] in (" ", "\t") and line.strip():   # indented under the item above
@@ -601,23 +607,55 @@ def start_session(host, repo, prompt):
             f"Remote Control ({rcname}). It runs in the background: find it in Sessions, or in TermiConnect's Agent tab.")
 
 
+ROOM_BIN = "~/.local/bin/room"
 ITEM_PROMPT = """Work on this item from {file} (line {line}{section}) in this repo:
 
 {item}
 
-First check that it is still open (the code, git log). When you start, move it to "In progress" in {file}; when it is finished, move it to "Done" with the date. Keep the file in the format of ~/workspace/switchboard/tasks/TODO_FORMAT.md."""
+First check that it is still open (the code, git log): if it is already done, close it with `{room} todo done {id} --file {file} "<where it is recorded>"`; if it needs someone else's decision, `{room} todo wait {id} --file {file} "<who>"`. Otherwise claim it before you start, `{room} todo claim {id} --file {file}` (it fails if another session holds it), and when it is finished, `{room} todo done {id} --file {file} "<commit, log entry or deployed version>"`. `{room} todo format` prints the board's format."""
+
+BOARD_PROMPT = """Work through the board {file} in this repo, item by item, with `{room} todo` (`{room} todo format` prints the board's format):
+
+1. `{room} todo ready {file}` lists In progress (who holds what) and the Next items free to pick, with ids.
+2. Take the top Next item. Check it is still open (the code, git log, any other board it names). Already done: `{room} todo done <id> --file {file} "<where it is recorded>"`. Needs a person's decision, access or data: `{room} todo wait <id> --file {file} "<who>"`. Wrong or no longer worth it: `{room} todo drop <id> --file {file} "<why>"`. Then go back to 1.
+3. Otherwise `{room} todo claim <id> --file {file}` (if it fails, another session holds it: back to 1). Plan its steps in your own task list, do it, verify it, commit as this repo usually does, then `{room} todo done <id> --file {file} "<commit, log entry or deployed version>"`. Then back to 1.
+
+Hold one claim at a time; don't rewrite or reorder other items. Stop and tell me what you did when nothing in Next is left to pick, or when what is left needs my decision."""
+
+
+def item_id(md, items):
+    """The id `room todo` gives an item: a hash of its bold title, numbered among items with the same title."""
+    sys.path.insert(0, str(ROOT_DIR / "room"))
+    from room_todo import title_of, item_id as rid
+    t = title_of(md)
+    return rid(t, sum(1 for x in items if x["kind"] == "box" and title_of(x.get("md") or x["text"]) == t))
+
+
+def find_todo(repo, file, host=""):
+    files = repo_todos({repo.split("/")[0]: host} if ssh_target(host) else {})
+    f = next((x for x in files if x["repo"] == repo and x["file"] == file), None)
+    if not f:
+        raise SystemExit(f"no {repo}/{file} any more; reopen the tab")
+    return f
 
 
 def send_item(repo, file, line, host=""):
     """A new session for one item of a repo's TODO file (read again, so the session gets its current text)."""
-    files = repo_todos({repo.split("/")[0]: host} if ssh_target(host) else {})
-    f = next((x for x in files if x["repo"] == repo and x["file"] == file), None)
-    i = f and next((x for x in f["items"] if x["line"] == line), None)
+    f = find_todo(repo, file, host)
+    i = next((x for x in f["items"] if x["line"] == line), None)
     if not i:
         raise SystemExit(f"no item at {repo}/{file}:{line} any more; reopen the tab")
     item = f"- [{MARK.get(i['state'], ' ')}] {i.get('md') or i['text']}" + "".join("\n" + d for d in i.get("detail", []))
-    prompt = ITEM_PROMPT.format(file=file, line=line, item=item, section=f', section "{i["section"]}"' if i["section"] else "")
+    before = [x for x in f["items"] if x["line"] <= line]
+    prompt = ITEM_PROMPT.format(file=file, line=line, item=item, room=ROOM_BIN, id=item_id(i.get("md") or i["text"], before),
+                                section=f', section "{i["section"]}"' if i["section"] else "")
     print(start_session(f.get("host", ""), repo, prompt))
+
+
+def send_board(repo, file, host=""):
+    """A new session that works through a repo's TODO file with `room todo`: ready, check, claim, do, done, repeat."""
+    f = find_todo(repo, file, host)
+    print(start_session(f.get("host", ""), repo, BOARD_PROMPT.format(file=file, room=ROOM_BIN)))
 
 
 def send(task_id, to=None):
@@ -663,7 +701,10 @@ def collect():
         if t.get("host") and t["repo"] and ssh_target(t["host"]):
             remote[t["repo"].split("/")[0]] = t["host"]
     todos = repo_todos(remote)
+    sys.path.insert(0, str(ROOT_DIR / "room"))
+    from room_todo import kind_of
     for f in todos:   # the board only unfolds open and in-progress items: keep the page data small
+        f["next"] = sum(1 for i in f["items"] if i["state"] == "open" and kind_of(i["section"]) == "next")   # what `room todo ready` would offer
         for i in f["items"]:
             if i["state"] not in ("open", "doing"):
                 i.pop("md", None), i.pop("detail", None)
@@ -701,6 +742,8 @@ def main():
     elif cmd == "send":
         if a[0] == "item":   # send item <repo> <file> <line> [<host>]: a new session for a repo TODO item
             send_item(a[1], a[2], int(a[3]), a[4] if len(a) > 4 else "")
+        elif a[0] == "board":   # send board <repo> <file> [<host>]: a new session that works through the file
+            send_board(a[1], a[2], a[3] if len(a) > 3 else "")
         else:
             send(a[0], a[1] if len(a) > 1 else None)
         collect()

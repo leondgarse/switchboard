@@ -6,7 +6,7 @@ there is something to deliver, and never fail the session.
 Config: ~/.config/switchboard/room.json {"url": "http://<server>:8766", "token": "...", "host": "<label>"}
 (`room join <url> <token> [--host NAME]` writes it and installs the hooks). Python 3.9+, stdlib only.
 """
-__version__ = "0.1.8"
+__version__ = "0.1.9"
 
 import glob, json, os, re, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -616,6 +616,9 @@ SECTIONS = [
      "Use room when Claude Code's own messaging (SendMessage) can't reach the target, and for links, broadcasts and "
      "threads others should see. Keep messages short and concrete. Don't poll. Don't end a turn saying you are waiting for an answer unless "
      "`room wait` is running in the background; an idle session gets messages only at its next prompt."),
+    ("todo", "TODO board", "for sessions working through a repo's TODO.md; no server needed",
+     "Before claiming, check the item is still open (code, git log): already done -> `done` it with the evidence; "
+     "needs someone else -> `wait` it. Hold one claim at a time; done needs where it is recorded."),
     ("update", "Update", "any session may run it when told a new room is out", ""),
     ("setup", "Set up this machine", "once, by a person", ""),
     ("server", "Run a room server", "on one machine, by a person", ""),
@@ -650,6 +653,33 @@ def _link_member(p, watch):
     if watch:
         p.add_argument("--watch", action="append", metavar="GLOB",
                        help="repo-relative glob; edits to matching files notify the link (repeatable)")
+
+
+def _todo(op):
+    """Arguments of `room todo <op>`. The code is in room_todo.py, imported only when a todo command runs."""
+    def add(p):
+        if op == "ready":
+            p.add_argument("file", nargs="?", help="the TODO file (default: the nearest TODO.md in this repo)")
+            p.add_argument("--all", action="store_true", help="also Waiting, Later and open items in other sections")
+            return
+        if op == "format":
+            return
+        p.add_argument("id", help="the item's id from `room todo ready` (or its first 3+ characters)")
+        if op in ("done", "drop", "wait"):
+            p.add_argument("note", nargs="+", help={"done": "where it is recorded: commit, log entry, deployed version",
+                                                    "drop": "why: the number or reason that killed it",
+                                                    "wait": "who or what it waits on"}[op])
+        if op == "claim":
+            p.add_argument("--force", action="store_true", help="take over an abandoned claim, or claim a waiting item")
+        p.add_argument("--file", help="the TODO file (default: the nearest TODO.md in this repo)")
+    return add
+
+
+def cmd_todo(op):
+    def run(a):
+        import room_todo
+        room_todo.run(op, a, sys.modules[__name__])
+    return run
 
 
 def _serve(p):
@@ -690,6 +720,19 @@ COMMANDS = [   # (section, path, usage, help, add_arguments, func); usage shows 
     ("msg", ("link", "delete"), "link delete NAME", "delete a link", lambda p: _link_member(p, False), cmd_link_member),
     ("msg", ("thread",), "thread [NAME]", "recent messages (all, or one link)",
      lambda p: p.add_argument("name", nargs="?", help="a link name"), cmd_thread),
+    ("todo", ("todo", "ready"), "todo ready [FILE] [--all]", "In progress (who, since when) and the Next items free "
+     "to pick, each with an id (bare `room todo` too)", _todo("ready"), cmd_todo("ready")),
+    ("todo", ("todo", "show"), "todo show <id>", "one item with the lines under it", _todo("show"), cmd_todo("show")),
+    ("todo", ("todo", "claim"), "todo claim <id>", "move it to In progress under this session's name; fails if "
+     "someone holds it", _todo("claim"), cmd_todo("claim")),
+    ("todo", ("todo", "done"), 'todo done <id> "evidence"', "move it to Done: the commit, log entry or deployed version",
+     _todo("done"), cmd_todo("done")),
+    ("todo", ("todo", "drop"), 'todo drop <id> "reason"', "move it to Rejected", _todo("drop"), cmd_todo("drop")),
+    ("todo", ("todo", "wait"), 'todo wait <id> "who"', "move it to Waiting (never picked)", _todo("wait"), cmd_todo("wait")),
+    ("todo", ("todo", "release"), "todo release <id>", "give a claim back (top of Next)", _todo("release"),
+     cmd_todo("release")),
+    ("todo", ("todo", "format"), "todo format", "the board format (sections, item lines); keep TODO.md in it",
+     _todo("format"), cmd_todo("format")),
     ("update", ("update",), "update", "upgrade room on this machine (pipx, uv tool or pip, whichever installed it)",
      lambda p: None, cmd_update),
     ("update", None, "--version", "the installed version", None, None),
@@ -713,7 +756,7 @@ def help_text(color=None):
     c = (lambda code, t: f"\033[{code}m{t}\033[0m") if color else (lambda code, t: t)
     width = min(shutil.get_terminal_size((100, 24)).columns, 120)
     col = max(len(u) for _, _, u, *_ in COMMANDS if len(u) <= 34) + 4
-    out = [f"{c('1', 'room')}: message other Claude Code sessions (this machine or others). Command: {ROOM}",
+    out = [f"{c('1', 'room')}: message other Claude Code sessions (this machine or others), and work a repo's TODO board. Command: {ROOM}",
            f"{c('2', 'room <command> -h shows one command in detail.')}"]
     for key, title, who, note in SECTIONS:
         out += ["", f"{c('1;34', title.upper())}  {c('2', '(' + who + ')')}"]
@@ -740,17 +783,23 @@ def build_parser():
 
     top = Parser(prog="room", add_help=False, usage="room <command> [options]")
     sub = top.add_subparsers(dest="cmd", metavar="<command>", parser_class=Parser)
-    link_sub = None
+    groups = {}   # "link" and "todo" take a second word
+    group_help = {"link": ("room link {list,create,join,leave,delete} …", "Links group sessions or whole repos on one topic.",
+                           cmd_link_list, {"op": "list"}),
+                  "todo": ("room todo {ready,show,claim,done,drop,wait,release,format} …",
+                           "Pick, claim and close items of this repo's TODO.md (the format `room todo format` prints).",
+                           cmd_todo("ready"), {"file": None, "all": False})}
     for _, path, usage, desc, add_args, func in COMMANDS:
         if not path:
             continue
-        if path[0] == "link":
-            if link_sub is None:
-                lp = sub.add_parser("link", usage="room link {list,create,join,leave,delete} …",
-                                    description="Links group sessions or whole repos on one topic.")
-                lp.set_defaults(func=cmd_link_list, op="list")   # bare `room link` lists
-                link_sub = lp.add_subparsers(dest="op", metavar="{list,create,join,leave,delete}", parser_class=Parser)
-            p = link_sub.add_parser(path[1], usage="room " + usage, description=desc)
+        if path[0] in group_help:
+            if path[0] not in groups:
+                gusage, gdesc, gfunc, gdefaults = group_help[path[0]]
+                gp = sub.add_parser(path[0], usage=gusage, description=gdesc)
+                gp.set_defaults(func=gfunc, **gdefaults)   # the bare word: `room link` lists, `room todo` shows ready
+                ops = [r[1][1] for r in COMMANDS if r[1] and r[1][0] == path[0]]
+                groups[path[0]] = gp.add_subparsers(dest="op", metavar="{" + ",".join(ops) + "}", parser_class=Parser)
+            p = groups[path[0]].add_parser(path[1], usage="room " + usage, description=desc)
         else:
             p = sub.add_parser(path[0], usage="room " + usage, description=desc)
         add_args(p)

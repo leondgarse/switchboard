@@ -206,7 +206,7 @@
   .ysec .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
   .ri { display: flex; gap: 8px; padding: 2px 2px; font: 11.5px var(--mono); color: #c9ccd3; cursor: pointer; }
   .ri:hover { color: var(--text); } .ri .st { flex: none; width: 14px; }
-  .ri .st.doing { color: var(--s-work); } .ri .sec { color: var(--muted); margin-left: auto; flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ri .st.doing { color: var(--s-work); } .ri .sec.who { color: var(--s-work); } .pcard .sub .wb { margin-left: auto; flex: none; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; padding: 0 6px; } .ri .sec { color: var(--muted); margin-left: auto; flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ri .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ri.on .t { white-space: normal; color: var(--text); }
   .rid { margin: 2px 0 8px 24px; padding: 6px 10px; border-left: 2px solid var(--line); font: 11.5px/1.5 var(--mono); color: #c9ccd3; }
@@ -908,10 +908,11 @@ function renderTasksInner() {
       h += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open · ${n('done')} done</span>`
         + (f.host ? `<span class="ho" title="read from ${esc(f.host)}">@ ${esc(f.host)}</span>` : '')
         + (f.error ? `<span class="fmt" title="${esc(f.error)}">⚠ local copy</span>` : '')
-        + (f.format !== 'board' ? `<span class="fmt" title="not in TODO_FORMAT.md's shape">${f.format === 'prose' ? 'prose: no items found' : 'table, not a checkbox board'}</span>` : '') + '</div>';
+        + (f.format !== 'board' ? `<span class="fmt" title="not in TODO_FORMAT.md's shape">${f.format === 'prose' ? 'prose: no items found' : 'table, not a checkbox board'}</span>` : '')
+        + (SERVED && f.next ? `<button class="small wb" data-board="${esc(JSON.stringify([f.repo, f.file, f.host || '']))}" title="a new Claude Code session on ${esc(f.host || 'Local')} (tmux agent-rc, Remote Control), in ${esc(f.repo)}, that works through this file's ${f.next} Next item${f.next > 1 ? 's' : ''} with room todo: check, claim, do, done, until nothing is left to pick">▶ work the board</button>` : '') + '</div>';
       for (const i of (showAll ? act : act.slice(0, 6))) {
         const key = fkey + ':' + i.line, on = tstate.ri.has(key);
-        h += `<div class="ri${on ? ' on' : ''}" data-ri="${esc(key)}" title="${on ? 'click to fold' : 'click for details'}"><span class="st ${i.state}">${i.state === 'doing' ? '◐' : '○'}</span><span class="t">${on ? mdCode(i.md || i.text) : esc(i.text)}</span><span class="sec">${esc(i.section)}</span></div>`;
+        h += `<div class="ri${on ? ' on' : ''}" data-ri="${esc(key)}" title="${on ? 'click to fold' : 'click for details'}"><span class="st ${i.state}">${i.state === 'doing' ? '◐' : '○'}</span><span class="t">${on ? mdCode(i.md || i.text) : esc(i.text)}</span>${i.claim ? `<span class="sec who" title="claimed with room todo claim, since ${esc(i.since)}">${esc(i.claim)}</span>` : `<span class="sec">${esc(i.section)}</span>`}</div>`;
         if (on) h += riDetail(i, f);
       }
       if (act.length > 6) h += `<div class="more" data-more="${esc(fkey)}">${showAll ? 'show fewer' : `+${act.length - 6} more`}</div>`;
@@ -1017,8 +1018,14 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   if (a.dataset.more) { tstate.more.has(a.dataset.more) ? tstate.more.delete(a.dataset.more) : tstate.more.add(a.dataset.more); return renderTasks(); }
   if (a.dataset.newitem) {
     const [repo, file, line, host] = JSON.parse(a.dataset.newitem);
-    if (confirm(`Start a new Claude Code session on ${host || 'Local'} in ${repo}, with ${file}:${line} as the first prompt?\n\nIt opens in the background in tmux session agent-rc with Remote Control on, and shows in Sessions. It is told to move the item to In progress and then Done.`))
+    if (confirm(`Start a new Claude Code session on ${host || 'Local'} in ${repo}, with ${file}:${line} as the first prompt?\n\nIt opens in the background in tmux session agent-rc with Remote Control on, and shows in Sessions. It is told to claim the item (room todo claim) and mark it done with the evidence.`))
       taskAction(['send', 'item', repo, file, line, host]);
+    return;
+  }
+  if (a.dataset.board) {
+    const [repo, file, host] = JSON.parse(a.dataset.board);
+    if (confirm(`Start a new Claude Code session on ${host || 'Local'} in ${repo} that works through ${file}?\n\nIt takes the Next items top first: checks each is still open, claims it (room todo claim), does it, commits, and marks it done with the evidence; items that need someone go to Waiting. It stops when nothing is left to pick or a decision is yours. It opens in the background in tmux session agent-rc with Remote Control on, and shows in Sessions.`))
+      taskAction(['send', 'board', repo, file, host]);
     return;
   }
   if (a.dataset.ri) { tstate.ri.has(a.dataset.ri) ? tstate.ri.delete(a.dataset.ri) : tstate.ri.add(a.dataset.ri); return renderTasks(); }

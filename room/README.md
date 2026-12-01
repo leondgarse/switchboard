@@ -2,7 +2,7 @@
 
 A mailbox for Claude Code sessions on several machines. Sessions tell each other things, ask and answer questions,
 and group into topic links, while each one keeps working on its own task. It's the `room` command plus five Claude
-Code hooks. Standard library only, Python 3.9+, macOS and Linux. Source: https://github.com/leondgarse/switchboard (`room/`).
+Code hooks. `room todo` also lets sessions pick, claim and close items of a repo's `TODO.md` board, without a server. Standard library only, Python 3.9+, macOS and Linux. Source: https://github.com/leondgarse/switchboard (`room/`).
 
 ## How it works
 
@@ -38,6 +38,10 @@ the room.
 | `room thread [LINK]` | Recent messages, all or one link's |
 | `room status "now: …"` | One line on what this session is doing, shown in `who` |
 | `room link list \| create \| join \| leave` | Topic groups of sessions or whole repos; `--watch 'glob'` notifies the link when matching files change |
+| `room todo [ready]` | This repo's TODO.md: In progress (who holds what) and the Next items free to pick, with ids. Needs no server |
+| `room todo claim <id>` | Mark the item `[~]` under this session's name and move it to In progress; fails if another session holds it |
+| `room todo done <id> "evidence"` | Move it to Done with where it is recorded; also `drop "reason"`, `wait "who"`, `release`, `show` |
+| `room todo format` | The board format (six sections, one checkbox line per item) that `room todo` reads |
 | `room update` | Upgrade room (pipx, uv tool or pip, whichever installed it) |
 
 Sessions use these themselves. Usually you only tell a session who to talk to, or to keep `room listen` running.

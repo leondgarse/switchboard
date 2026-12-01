@@ -64,8 +64,18 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   replies, and wakes if it runs `room listen`; or pick "all" for a notice to every live session of the repo; or **a new session** on the project's host, in its repo, with the task and
   proposal as the first prompt (the task is marked doing). It starts the way TermiConnect (`../server_chat`) does: a
   window `crc-new-<stamp>` in the tmux session `agent-rc`, `claude … --remote-control=<repo>-task`, so its Agent tab
-  lists it and the phone can open it. An unfolded repo TODO item has **Start a new session** too, told to move the item to In progress
-  and then Done.
+  lists it and the phone can open it. An unfolded repo TODO item has **Start a new session** too, told to claim the item
+  with `room todo claim` and close it with `room todo done` and the evidence.
+- **Sessions pick and close repo TODO items with `room todo`** (in the room package, no server needed):
+  `ready` lists In progress (who holds what) and the Next items free to pick, each with an id from its bold title;
+  `claim` marks an item `[~]` and moves it to In progress as `(since <date>, <session>@<host>)`, and fails if another
+  session holds it (under a lock, written atomically); `done "<evidence>"`, `drop "<reason>"`, `wait "<who>"` and
+  `release` move it on. It changes only the checkbox, the end of the item's first line and its section, never the item's
+  text. Only items in a Next section are offered: Waiting, Later and boards' own sections (Blocked, phases) are never
+  picked. A TODO file with open Next items has **▶ work the board** on its card: a new session (as above) that loops
+  ready → check it is still open → claim → do → commit → done, puts items that need someone into Waiting, and stops
+  when nothing is left or a decision is yours. The board shows a claimed item's session instead of its section. Picking
+  your own tasks stays yours: nothing picks from `tasks.md`.
 - **Repo TODO files** (any `*TODO.md` that git tracks or would track, so a new one counts before its first commit; also in
   repos the last scan hasn't seen yet) are re-read each time the tab opens. They are only read, never written: their open and
   in-progress items, counts, and a flag on files that aren't in the shared format. Click an item to unfold the lines under it (its Why/Next/Steps); the files are kept by sessions, not edited here. Repo boards hide your closed tasks.
@@ -74,8 +84,9 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   from `~/workspace/<repo>` on that host over SSH (reused for 60 s;
   if the host is down the local copy is shown, flagged), and its reviews run `claude -p` there (`~/.local/bin/claude` first, where Claude Code's installer puts the current
   version; an old system-wide `claude` can map `sonnet` to a retired model).
-- **The shared format** is `tasks/TODO_FORMAT.md`. To have sessions keep a repo's board in it, add one line to that repo's
-  `CLAUDE.md`: `Keep TODO.md in the format of ~/workspace/switchboard/tasks/TODO_FORMAT.md.`
+- **The shared format** is what `room todo format` prints (`room/room_todo.py`'s `FORMAT`; `room/deploy.sh` writes it to
+  `tasks/TODO_FORMAT.md`), so hosts without this repo have it too. To have sessions keep a repo's board in it, add one
+  line to that repo's `CLAUDE.md`: `Keep TODO.md in the format `room todo format` prints; pick and close items with `room todo`.`
 
     python3 tasks/tasks.py add|set|edit|review|send|collect …   (the tab drives these too)
 
