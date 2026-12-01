@@ -496,7 +496,9 @@ def review_one(t):
     try:
         if target:   # the repo is worked on there: review that copy
             rdir = '"$HOME/workspace"' + ("/" + shlex.quote(repo) if repo else "")
-            script = (f'export PATH="$PATH:$HOME/.local/bin:$HOME/bin:/usr/local/bin:/opt/homebrew/bin"; '
+            # ~/.local/bin first: that is where Claude Code's own installer keeps the current version (RTX also has
+            # an old system /usr/bin/claude whose "sonnet" is a retired model)
+            script = (f'export PATH="$HOME/.local/bin:$PATH:$HOME/bin:/usr/local/bin:/opt/homebrew/bin"; '
                       f'cd {rdir} 2>/dev/null || cd "$HOME/workspace" || exit 3; ROOM_CONFIG=/nonexistent exec '
                       + " ".join(shlex.quote(a) for a in cmd))
             r = subprocess.run(["/usr/bin/ssh"] + SSH_OPTS + [target, "sh -c " + shlex.quote(script)],
@@ -509,8 +511,12 @@ def review_one(t):
         res = json.loads(r.stdout)
         text = res.get("result", "")
         m = re.search(r"\{.*\}", text, re.S)
-        if m:
+        if res.get("is_error") or text.startswith("API Error"):   # e.g. a model the API no longer serves
+            data = {"error": (text or res.get("subtype") or "claude failed")[:300]}
+        elif m:
             data = json.loads(m.group(0))
+            if not isinstance(data, dict) or "title" not in data:   # some other JSON, e.g. an API error body
+                data = {"error": "unexpected reply: " + m.group(0)[:300]}
         elif res.get("subtype") == "error_max_turns":
             data = {"error": f"ran out of turns ({res.get('num_turns')}) before answering: Review now to retry"}
         else:
