@@ -10,6 +10,12 @@ README.md describes all three; read its Room section before changing `room/`.
 - `tasks/tasks.md` and `tasks/reviews.json` are written by the Tasks tab and hold the owner's own tasks: they are
   gitignored (the repo is public). Never commit them.
 - Repos keep TODO files in the format of `tasks/TODO_FORMAT.md`.
+- **Check `index.html` changes in a browser** before calling them done: headless Microsoft Edge over CDP (no Chrome
+  here), with a fresh `--user-data-dir` each run. Only click read-only things: task actions write the real
+  `tasks/tasks.md`, and Send to… posts to live sessions.
+- **Testing `tasks.py`:** reviews call `claude -p` and cost $0.15–0.30 each; dry-run `review_one(t)` without saving
+  when you only need to see the output. Test starting sessions with the `SB_CLAUDE` (a fake claude) and `SB_TMUX`
+  (e.g. `tmux -L sbtest`) overrides, never in the real `agent-rc` tmux session.
 
 ## room/
 

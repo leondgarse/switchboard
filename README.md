@@ -2,8 +2,12 @@
 
 A map of the git repos under `~/workspace`, plus the Claude Code sessions running in them across hosts.
 
-- **Architecture tab:** each repo is a card, and submodules or nested repos sit inside their parent's box. References between repos read left to right: a repo naming another one, or depending on its package. Each link has a short editable label (`labels.json`), and `case-demos` is the hub. Live sessions show as small squares on each card: red is waiting for input, orange is working, green is idle.
+- **Architecture tab:** each repo is a card, and submodules or nested repos sit inside their parent's box. References between repos read left to right: a repo naming another one, or depending on its package. Each link has a short editable label (`labels.json`), and `case-demos` is the hub. Live sessions show as small squares on each card: red is waiting for input, orange is working, green is idle. `[` (or « in the sidebar) hides the sidebar.
 - **Sessions tab:** one row per repo that has a live session and one column per host. Arcs on the left show which running sessions *should* talk, based on how the repo map connects their repos. Click a session to copy its `claude --resume` command; for a remote host it's wrapped in `ssh -t`. Drag a Claude Code session onto another host's column to copy it there (`move_session.py`): its transcript and subagent folder are copied with the home directory rewritten, and the `claude -r` command for that host is put on the clipboard. The original session stays open. It refuses when the session is running on the destination or that host's copy was continued there (it has turns the source lacks); you can then force it, and the replaced copy is kept in `.switchboard-moved/`.
+  Below the grid is the room: each link with its members and recent messages, direct messages, and an **✉ unread** card
+  listing who has unread messages, from whom (exited sessions too: they won't read them). A session with unread mail
+  shows the sender and the newest message on its card. Contact with a session on a host the board doesn't poll (a
+  colleague's machine), by direct message or a shared link, shows on the repo row as an orange **outside link**.
 
 ## Run
 
@@ -48,9 +52,12 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   it to another project, editing the text, or dropping it. Project headings link to repos (`## OCR · repo: ocr-bench`).
   The `- ` prefix marks a task `review:skip`: it is never reviewed automatically, but **Review now** still works. In Yours, each section is grouped by project.
   Dates, priority and the skip mark are kept in the item's comment: `<!-- t:id pri:high review:skip due:2026-12-01 added:… -->`.
-- **Claude reviews each task you add:** is it clear (with up to 2 questions), a one-line restatement, a 3–5 line
-  proposal, the files involved, size S/M/L, and whether it needs a GPU (then it names the RTX host). This runs
-  `claude -p` locally in the repo with read-only tools and the room hooks off, about 15 s and $0.10–0.15 a task.
+- **Claude reviews each task you add:** is it clear, a one-line restatement, a 3–5 line proposal (with its assumptions
+  as "Assuming …"), the files involved, size S/M/L, and whether it needs a GPU (then it names the RTX host). It asks at
+  most 2 questions, and only about choices that are yours (what you want, priorities, access, money, customers); what a
+  session can find out by looking goes into the proposal. This runs `claude -p` in the repo, on the project's host,
+  with read-only tools and the room hooks off: about 20 s and $0.15–0.30 a task. **Review now** runs it again, with
+  your answers.
   Results go to `tasks/reviews.json`. Answering a question (Enter, or **your call** to leave it to Claude, with any typed
   text as a hint) saves it under the task without a new review; the answers go along with **Send to…**. **Send to…** posts a task and its proposal through the room: pick one of that
   repo's live sessions (idle ones first, with host and status) and it arrives as an ask, so the session handles it,
@@ -65,7 +72,8 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
 - **A project can track its repo on another host** (click `@ host` next to its repo in Yours; in `tasks.md`:
   `## RSTN · repo: rstn_local · host: RTX`, host names from cc-menubar's config). Its repo's TODO files are then read
   from `~/workspace/<repo>` on that host over SSH (reused for 60 s;
-  if the host is down the local copy is shown, flagged), and its reviews run `claude -p` there.
+  if the host is down the local copy is shown, flagged), and its reviews run `claude -p` there (`~/.local/bin/claude` first, where Claude Code's installer puts the current
+  version; an old system-wide `claude` can map `sonnet` to a retired model).
 - **The shared format** is `tasks/TODO_FORMAT.md`. To have sessions keep a repo's board in it, add one line to that repo's
   `CLAUDE.md`: `Keep TODO.md in the format of ~/workspace/switchboard/tasks/TODO_FORMAT.md.`
 
