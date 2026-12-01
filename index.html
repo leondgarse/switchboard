@@ -769,7 +769,7 @@ function taskRow(t, R, opts = {}) {
   if (t.state === 'done' && t.done) chip += `<span class="tc due">${t.done.slice(5)}</span>`;
   let h = `<div class="ti${done || t.state === 'dropped' ? ' done' : ''}" data-tid="${t.id}"><span class="cb" data-act="toggle" title="${done ? 'reopen' : 'mark done'}"></span>`
     + `<span class="star${t.pri === 'high' ? ' on' : ''}" data-act="pri" title="high priority">${t.pri === 'high' ? '★' : '☆'}</span>`
-    + `<span class="tx" data-act="expand">${mdInline(t.text)}</span>`
+    + `<span class="tx" data-act="expand" title="click for details · double-click to edit">${mdInline(t.text)}</span>`
     + (opts.project ? `<span class="pj" data-pf="${esc(t.project)}" title="show only ${esc(t.project)}">${esc(t.project)}</span>` : '')
     + `<span class="chips2">${chip}</span></div>`;
   if (!isOpen) return h;
@@ -1035,9 +1035,20 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   }
   if (act === 'unanswer') { const x = (t.answers || [])[+a.dataset.qi]; if (x) answerQ(t, x.q, ''); return; }
   if (act === 'pri') { t.pri = t.pri === 'high' ? '' : 'high'; renderTasks(); taskAction(['edit', id, 'pri=' + t.pri]); }
-  if (act === 'edit') { const v = prompt('Task text:', t.text); if (v && v.trim() && v.trim() !== t.text) { t.text = v.trim(); renderTasks(); taskAction(['edit', id, 'text=' + t.text]); } }
+  if (act === 'edit') editText(t);
   if (act === 'drop' && confirm('Drop this task? (it stays in tasks.md as [-])')) set('dropped');
   if (act === 'rereview') { delete window.TASKS.reviews[id]; renderTasks(); taskAction(['review', id]); }
+});
+function editText(t) {
+  const v = prompt('Task text:', t.text);
+  if (v && v.trim() && v.trim() !== t.text) { t.text = v.trim(); renderTasks(); taskAction(['edit', t.id, 'text=' + t.text]); }
+}
+// double-click a task's text to edit it (its two clicks have already opened and closed the details)
+document.getElementById('tgrid').addEventListener('dblclick', ev => {
+  const id = ev.target.closest('.ti .tx')?.closest('.ti')?.dataset.tid, t = id && window.TASKS.tasks.find(x => x.id === id);
+  if (!t || !SERVED) return;
+  getSelection()?.removeAllRanges();
+  editText(t);
 });
 // answering a review question: tasks.py edit <id> q=… a=… saves it under the task in tasks.md (no new review: the
 // answers go along with Send to…, and the session settles the rest; Review now still re-reviews with them)
