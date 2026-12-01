@@ -928,7 +928,7 @@ function renderTasksInner() {
       ch += `<div class="sub"><span>${esc((f.repo !== c.key ? f.repo.slice(c.key.length + 1) + '/' : '') + f.file)}</span><span style="text-transform:none;letter-spacing:0;font-weight:400">${n('doing') ? n('doing') + ' doing · ' : ''}${n('open')} open${n('waiting') ? ' · ' + n('waiting') + ' waiting' : ''}${n('later') ? ' · ' + n('later') + ' later' : ''} · ${n('done')} done</span>`
         + (f.host ? `<span class="ho" title="read from ${esc(f.host)}">@ ${esc(f.host)}</span>` : '')
         + (f.error ? `<span class="fmt" title="${esc(f.error)}">⚠ local copy</span>` : '')
-        + (f.format !== 'board' ? `<span class="fmt" title="not in the room todo format">${f.format === 'prose' ? 'prose: no items found' : 'table, not a checkbox board'}</span>` : '')
+        + (f.format === 'loose' ? `<span class="fmt" title="sections outside the room todo format (their items count as open): ${esc(f.loose.join(' · '))}">sections not in the format</span>` : f.format === 'empty' ? '<span class="fmt">no items</span>' : '')
         + (SERVED && f.next ? `<button class="small wb" data-board="${esc(JSON.stringify([f.repo, f.file, f.host || '']))}" title="a new Claude Code session on ${esc(f.host || 'Local')} (tmux agent-rc, Remote Control), in ${esc(f.repo)}, that works through this file's ${f.next} Next item${f.next > 1 ? 's' : ''} with room todo: check, claim, do, done, until nothing is left to pick">▶ work the board</button>` : '') + '</div>';
       for (const i of (showAll ? act : act.slice(0, 6))) {
         const key = fkey + ':' + i.line, on = tstate.ri.has(key);

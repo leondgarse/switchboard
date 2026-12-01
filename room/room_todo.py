@@ -123,9 +123,9 @@ def item_id(title, n=1):
 class Board:
     """A TODO file as lines, with its sections and top-level checkbox items (each with its indented lines)."""
 
-    def __init__(self, path):
+    def __init__(self, path, text=None):   # text: the file's content when it was read elsewhere (another host)
         self.path = Path(path)
-        self.lines = self.path.read_text().split("\n")
+        self.lines = (self.path.read_text() if text is None else text).split("\n")
         self.parse()
 
     def parse(self):

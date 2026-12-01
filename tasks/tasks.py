@@ -62,7 +62,6 @@ def show_answer(a, review=False):
     s = ("(owner: your call; pick a sensible default and state it as an assumption)" if review else
          "left to you: keep the proposal's assumption (or a sensible default) and say which you took")
     return s + (f"; the owner's hint: {hint}" if hint else "")
-CLAIM_RE = re.compile(r"\(since (\d{4}-\d\d-\d\d)(?:, ([^)]+))?\)\s*$")   # an In progress item's claim (room_todo.CLAIM)
 ITEM_RE = re.compile(r"^- \[([ ~xX-])\]\s+(.*?)\s*(?:<!--\s*t:(\w+)((?:\s+\w+:\S+)*)\s*-->)?\s*$")
 META = ("pri", "review", "due", "added", "since", "done")   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
 
@@ -306,75 +305,26 @@ def import_todoist(path):
 
 
 # ---- repo TODO.md files --------------------------------------------------------------------------------------
-def section_kind(title):
-    t = title.lower()
-    if re.search(r"\b(done|finished|shipped|closed|completed)\b", t): return "done"
-    if re.search(r"\b(reject|dropped|won't|abandon)", t): return "dropped"
-    if re.search(r"\b(in progress|doing|current|active|now)\b", t): return "doing"
-    return "open"
-
-
 def parse_todo(path, text=None):
-    """Tolerant reader: checkbox items (any section), or table rows; reports how structured the file is.
-    An item keeps its full markdown (md) and the lines indented under it (detail), shown when it is expanded."""
-    items, section, kind, in_code, cur = [], "", "open", False, None
-    header = None
-    lines = (path.read_text(errors="ignore") if text is None else text).splitlines()
-    for i, line in enumerate(lines, 1):
-        if line.strip().startswith("```"):
-            in_code = not in_code
-        if in_code:
-            if cur and line.strip():
-                cur["detail"].append(line.rstrip())
-            continue
-        m = re.match(r"^#{2,4}\s+(.+)", line)
-        if m:
-            section, kind, header, cur = m.group(1).strip(), section_kind(m.group(1)), None, None
-            continue
-        m = re.match(r"^\s{0,3}[-*] \[([ ~xX-])\]\s+(.*)", line)
-        if m:
-            st = STATES[m.group(1)]
-            cur = {"state": st, "text": clean(m.group(2)), "md": m.group(2).strip()[:2000], "detail": [],
-                   "section": section, "line": i, "kind": "box"}
-            c = CLAIM_RE.search(m.group(2)) if st == "doing" else None
-            if c:   # "(since 2026-12-01, ocr-bench-70@RTX)", written by `room todo claim`
-                cur["since"], cur["claim"] = c.group(1), c.group(2) or ""
-            items.append(cur)
-            continue
-        if cur and line[:1] in (" ", "\t") and line.strip():   # indented under the item above
-            if len(cur["detail"]) < 60:
-                cur["detail"].append(line.rstrip())
-            continue
-        if line.strip():
-            cur = None
-        if line.startswith("|"):
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if header is None:
-                header = cells
-                continue
-            if all(re.fullmatch(r":?-+:?", c) for c in cells if c):
-                continue
-            if cells and cells[0]:
-                items.append({"state": kind, "text": clean(cells[0]), "md": cells[0], "section": section, "line": i,
-                              "kind": "row", "detail": [f"- {h}: {c}" for h, c in zip(header[1:], cells[1:]) if c]})
+    """A TODO file's items as `room todo` reads them (room_todo.Board), for the board: state, text, the item's markdown
+    (md) and the lines under it (detail, shown when it is unfolded), section, line, id, claim, what it waits on, and
+    whether `room todo ready` would offer it (pick). The format is "board", or "loose" when the file has sections
+    outside the format (listed in loose)."""
     sys.path.insert(0, str(ROOT_DIR / "room"))
-    from room_todo import kind_of
-    for x in items:   # as `room todo` sees them: Waiting (Blocked, "(waiting: …)") and Later items aren't open work
-        if x["state"] == "open":
-            k = kind_of(x["section"])
-            w = re.search(r"\(waiting: ([^)]+)\)\s*$", x.get("md", ""))
-            if k == "waiting" or w:
-                x["state"] = "waiting"
-                if w:
-                    x["waitOn"] = w.group(1)
-            elif k == "later":
-                x["state"] = "later"
-    boxes = sum(1 for x in items if x["kind"] == "box")
-    board = boxes >= 3 or (boxes and boxes == len(items))   # a small board with only checkbox items counts too
-    if board:   # a checkbox board: its tables are notes, not tasks
-        items = [x for x in items if x["kind"] == "box"]
-    fmt = "board" if board else ("table" if items else "prose")
-    return items, fmt
+    from room_todo import Board, KINDS
+    b = Board(path or "TODO.md", text)
+    shown = {"next": "open", "other": "open"}   # Next and the file's own sections are open work; the rest by name
+    items = []
+    for it in b.items:
+        st = b.state(it)
+        items.append({"state": shown.get(st, st), "text": clean(it["text"]), "md": it["text"][:2000],
+                      "detail": [l.rstrip() for l in b.block(it)[1:61]], "section": it["section"]["title"],
+                      "line": it["line"] + 1, "id": it["id"], "pick": st == "next",
+                      **({"claim": it["claim"][0], "since": it["claim"][1]} if it["claim"] else {}),
+                      **({"waitOn": it["waiting"]} if it["waiting"] else {})})
+    titles = [t.lower() for _, t, _ in KINDS]
+    loose = [s["title"] for s in b.sections if s["title"].lower() not in titles]
+    return items, ("loose" if loose else "board" if items else "empty"), loose
 
 
 def clean(s):
@@ -461,8 +411,8 @@ def repo_todos(remote=None):
         for rp in rs:
             done.add(rp)
             for f, text, mtime in got.get(rp, []):
-                items, fmt = parse_todo(None, text)
-                out.append({"repo": rp, "file": f, "path": f"{host}:~/workspace/{rp}/{f}", "format": fmt,
+                items, fmt, loose = parse_todo(None, text)
+                out.append({"repo": rp, "file": f, "path": f"{host}:~/workspace/{rp}/{f}", "format": fmt, "loose": loose,
                             "items": items, "mtime": mtime, "host": host})
     for n in repo_list():
         if n["id"] in done:
@@ -477,8 +427,8 @@ def repo_todos(remote=None):
             p = Path(n["path"]) / f
             if not p.exists() or any(part.startswith(".") for part in Path(f).parts):
                 continue
-            items, fmt = parse_todo(p)
-            out.append({"repo": n["id"], "file": f, "path": str(p), "format": fmt, "items": items,
+            items, fmt, loose = parse_todo(p)
+            out.append({"repo": n["id"], "file": f, "path": str(p), "format": fmt, "loose": loose, "items": items,
                         "mtime": p.stat().st_mtime, **({"error": errors[n["id"]]} if n["id"] in errors else {})})
     return out
 
@@ -654,14 +604,6 @@ BOARD_PROMPT = """Work through the board {file} in this repo, item by item, with
 Hold one claim at a time; don't rewrite or reorder other items. Stop and tell me what you did when nothing in Next is left to pick, or when what is left needs my decision."""
 
 
-def item_id(md, items):
-    """The id `room todo` gives an item: a hash of its bold title, numbered among items with the same title."""
-    sys.path.insert(0, str(ROOT_DIR / "room"))
-    from room_todo import title_of, item_id as rid
-    t = title_of(md)
-    return rid(t, sum(1 for x in items if x["kind"] == "box" and title_of(x.get("md") or x["text"]) == t))
-
-
 def find_todo(repo, file, host=""):
     files = repo_todos({repo.split("/")[0]: host} if ssh_target(host) else {})
     f = next((x for x in files if x["repo"] == repo and x["file"] == file), None)
@@ -677,8 +619,7 @@ def send_item(repo, file, line, host=""):
     if not i:
         raise SystemExit(f"no item at {repo}/{file}:{line} any more; reopen the tab")
     item = f"- [{MARK.get(i['state'], ' ')}] {i.get('md') or i['text']}" + "".join("\n" + d for d in i.get("detail", []))
-    before = [x for x in f["items"] if x["line"] <= line]
-    prompt = ITEM_PROMPT.format(file=file, line=line, item=item, room=ROOM_BIN, id=item_id(i.get("md") or i["text"], before),
+    prompt = ITEM_PROMPT.format(file=file, line=line, item=item, room=ROOM_BIN, id=i["id"],
                                 section=f', section "{i["section"]}"' if i["section"] else "")
     print(start_session(f.get("host", ""), repo, prompt))
 
@@ -732,10 +673,8 @@ def collect():
         if t.get("host") and t["repo"] and ssh_target(t["host"]):
             remote[t["repo"].split("/")[0]] = t["host"]
     todos = repo_todos(remote)
-    sys.path.insert(0, str(ROOT_DIR / "room"))
-    from room_todo import kind_of
-    for f in todos:   # the board only unfolds open and in-progress items: keep the page data small
-        f["next"] = sum(1 for i in f["items"] if i["state"] == "open" and kind_of(i["section"]) == "next")   # what `room todo ready` would offer
+    for f in todos:   # the board only unfolds open, in-progress, waiting and later items: keep the page data small
+        f["next"] = sum(1 for i in f["items"] if i["pick"])   # what `room todo ready` would offer
         for i in f["items"]:
             if i["state"] not in ("open", "doing", "waiting", "later"):
                 i.pop("md", None), i.pop("detail", None)

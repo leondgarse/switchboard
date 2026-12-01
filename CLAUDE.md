@@ -27,8 +27,8 @@ README.md describes all three; read its Room section before changing `room/`.
   `room.py`, run `room/deploy.sh` so the own hosts match.
 - **Stdlib only, Python 3.9+.** The server on MS runs under `/usr/bin/python3` 3.9.
 - **`room todo` lives in `room_todo.py`**, imported only when a todo command runs (never by hooks). It works on the
-  local TODO file and needs no server; `tasks/tasks.py` imports its `title_of`/`item_id`/`kind_of` so the tab's ids
-  and "work the board" counts match the CLI. Test it on copies of real boards in a scratch git repo with a scratch `HOME`.
+  local TODO file and needs no server. `tasks/tasks.py` reads TODO files with its `Board`, so the tab's states,
+  ids and "work the board" counts are the CLI's. Test it on copies of real boards in a scratch git repo with a scratch `HOME`.
 - **Hooks are the hot path.** `room hook <Event>` runs on every tool call: no argparse or heavy imports on that path,
   print nothing unless there is something to deliver, and never raise (the room being down must not disturb a session).
 - **Claude sessions read the output.** The session-start hint, `room help`, and the text printed after `send`,

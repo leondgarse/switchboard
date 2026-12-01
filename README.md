@@ -81,7 +81,7 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   your own tasks stays yours: nothing picks from `tasks.md`.
 - **Repo TODO files** (any `*TODO.md` that git tracks or would track, so a new one counts before its first commit; also in
   repos the last scan hasn't seen yet) are re-read each time the tab opens. They are only read, never written: their open and
-  in-progress items, counts, and a flag on files that aren't in the shared format. Click an item to unfold the lines under it (its Why/Next/Steps); the files are kept by sessions, not edited here. Waiting and Later items are listed after the open ones (⏸ with who it waits on, ◦ later) but not counted as open.
+  in-progress items, counts, and a flag on files with sections outside the format (read as `room todo` reads them: checkbox items at the start of a line). Click an item to unfold the lines under it (its Why/Next/Steps); the files are kept by sessions, not edited here. Waiting and Later items are listed after the open ones (⏸ with who it waits on, ◦ later) but not counted as open.
 - **A project can track its repo on another host** (click `@ host` next to its repo on its card; in `tasks.md`:
   `## RSTN · repo: rstn_local · host: RTX`, host names from cc-menubar's config). Its repo's TODO files are then read
   from `~/workspace/<repo>` on that host over SSH (reused for 60 s;
