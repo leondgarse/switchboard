@@ -24,7 +24,7 @@ off. Results are kept in reviews.json, not in tasks.md. Python 3.9+, stdlib only
 A project can track its repo on another host (`## RSTN · repo: rstn_local · host: RTX`, hosts from cc-menubar's config):
 its TODO files are then read from ~/workspace/<repo> on that host over SSH, and its reviews run `claude -p` there.
 """
-import csv, hashlib, json, os, re, shlex, subprocess, sys, time
+import csv, hashlib, json, os, re, shlex, subprocess, sys, time, uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -63,7 +63,7 @@ def show_answer(a, review=False):
          "left to you: keep the proposal's assumption (or a sensible default) and say which you took")
     return s + (f"; the owner's hint: {hint}" if hint else "")
 ITEM_RE = re.compile(r"^- \[([ ~xX-])\]\s+(.*?)\s*(?:<!--\s*t:(\w+)((?:\s+\w+:\S+)*)\s*-->)?\s*$")
-META = ("pri", "review", "due", "added", "since", "done")   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
+META = ("pri", "review", "due", "added", "since", "done", "sid")   # sid: the session started on it (Send to… new)   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
 
 
 def tid(project, text):
@@ -230,6 +230,7 @@ def set_state(t, state):
     if state != t["state"]:
         t["done"] = today() if state in ("done", "dropped") else ""
         t["since"] = today() if state == "doing" else ""
+        t["sid"] = ""
     t["state"] = state
 
 
@@ -547,7 +548,7 @@ dir="$HOME/workspace/"%(repo)s
 run="$f.sh"
 cat > "$run" <<EOS
 export PATH="\$HOME/.local/bin:\$PATH"
-%(claude)s "\$(cat '$f')"
+%(claude)s --session-id %(sid)s "\$(cat '$f')"
 rm -f '$f' '$run'; echo; echo '[claude exited, press Enter to close]'; read _
 EOS
 T="%(tmux)s"; S=%(session)s; N=%(window)s
@@ -571,10 +572,11 @@ def base36(n):
     return s or "0"
 
 
-def start_session(host, repo, prompt):
-    """Open the new session; returns a line saying where it runs."""
+def start_session(host, repo, prompt, sid=None):
+    """Open the new session (with this session id, or a new one); returns a line saying where it runs."""
     window = "crc-new-" + base36(int(time.time() * 1000))
     script = LAUNCH % {"repo": shlex.quote(repo), "session": shlex.quote(RC_SESSION), "window": shlex.quote(window),
+                       "sid": shlex.quote(sid or str(uuid.uuid4())),
                        "claude": os.environ.get("SB_CLAUDE", "claude"),
                        "tmux": os.environ.get("SB_TMUX", "tmux")}
     target = ssh_target(host)
@@ -643,11 +645,12 @@ def send(task_id, to=None):
     if rv.get("proposal"):
         body += "\nProposal: " + rv["proposal"]
     if to == "new":
+        sid = str(uuid.uuid4())
         print(start_session(t.get("host", ""), t["repo"], body + "\n\nWork on it here. Check the proposal's assumptions "
-                            "in the code first; ask me only about a decision that is still open (not one left to you)."))
-        if t["state"] == "open":
-            set_state(t, "doing")
-            write_tasks(tasks)
+                            "in the code first; ask me only about a decision that is still open (not one left to you).", sid))
+        set_state(t, "doing")
+        t["sid"] = sid   # the board shows this session (name, status) on the task
+        write_tasks(tasks)
         return
     repo = t["repo"].split("/")[0] if not (WORKSPACE / t["repo"] / ".git").exists() else t["repo"]
     room = os.path.expanduser("~/.local/bin/room")
