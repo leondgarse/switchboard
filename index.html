@@ -143,6 +143,8 @@
   .pcard .ph { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .pcard .ph .pn { font: 600 13px var(--mono); } .pcard .ph .pr { font: 11px var(--mono); color: var(--muted); cursor: pointer; }
   .pcard .ph .pr:hover { color: var(--accent); }
+  .pcard .grip { cursor: grab; color: #4a4e58; font-size: 11px; letter-spacing: -2px; user-select: none; margin-left: -4px; } .pcard .grip:hover { color: var(--accent); }
+  .pcard.dragging { opacity: .4; } .pcard.drop-before { box-shadow: 0 -3px 0 var(--accent); } .pcard.drop-after { box-shadow: 0 3px 0 var(--accent); }
   .pcard .ph .sq { display: inline-flex; gap: 3px; margin-left: auto; }
   .pcard .ph .sq i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
   .pcard .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; display: flex; gap: 8px; }
@@ -522,6 +524,9 @@ function applyLive(snap, room) {
     const mail = Object.entries(unread).filter(([k]) => snap.sessions.some(s => s.sessionId === k)).reduce((a, [, v]) => a + v, 0);
     document.getElementById('liveCount').textContent = (n ? ' ' + n : '') + (mail ? ' ✉' + mail : '');
     if (sig !== live.sig) { live.sig = sig; render(); }
+    // the Tasks tab shows sessions too (Send to…, a doing task's session): redraw it when they change
+    const tsig = sig + JSON.stringify(((live.room && live.room.sessions) || []).map(s => [s.id, s.state, s.name]));
+    if (tsig !== live.tsig) { live.tsig = tsig; if (document.body.classList.contains('tab-tasks') && !tstate.editing && !tstate.adding) renderTasks(); }
     // rebuild the Sessions board only when something on it changed; otherwise just the "snapshot Ns old" line
     const ssig = stableSig([snap.sessions, snap.hosts, live.room]);
     if (!live.drag && ssig !== live.ssig) { live.ssig = ssig; renderSessions(); }   // re-rendering mid-drag would drop the dragged chip
@@ -773,7 +778,7 @@ function dueLabel(d) {
   return days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 0 ? `${-days}d late` : days < 7 ? `in ${days}d` : d.slice(5);
 }
 
-// the session a doing task was started in (sid: from Send to… a new session): its name and status from the snapshot,
+// the session a doing task was sent to (sid: from Send to… a session or a new one): its name and status from the snapshot,
 // else the room; {label, word, kind} or null
 function taskSession(t) {
   if (!t.sid) return null;
@@ -890,6 +895,7 @@ const newProjForm = () => `<div class="tnp">new project<input id="npp" list="npr
   + `<datalist id="nprepos">${repoChoices().map(([r, where]) => `<option value="${esc(r)}"${where ? ` label="on ${esc(where)}"` : ''}>`).join('')}</datalist>`
   + `<input id="npt" value="${esc(tstate.np.t)}" placeholder="first task… (Enter adds; “! ” = high priority, “- ” = no review)" autocomplete="off"></div>`;
 function renderTasks() {
+  if (tstate.drag) { tstate.dragPending = true; return; }   // redrawing mid-drag would drop the dragged card
   // a refresh (every 8s) rebuilds the board: keep focus and the cursor in whichever text box had them
   const a = tstate.adding, el = document.activeElement;
   const sel = el && el.tagName === 'INPUT' && /^(text|search)$/.test(el.type) && document.getElementById('tgrid').contains(el)
@@ -940,6 +946,9 @@ function renderTasksInner() {
     if (t.state === 'open' || t.state === 'doing') c.tasks.push(t);
   }
   for (const f of T.todos) { const k = repoKey(f.repo); card(k, k, k).files.push(f); }
+  // the order you dragged them into (localStorage sb-tcards); cards not in it keep their place after those that are
+  const saved = cardOrder(), at = k => { const i = saved.indexOf(k); return i < 0 ? saved.length : i; };
+  cards.sort((a, b) => at(a.key) - at(b.key));   // stable: unsaved ones keep tasks.md / TODO order
   const counts = {}; for (const c of cards) counts[c.name] = c.tasks.length + c.files.reduce((a, f) => a + f.items.filter(i => i.state === 'open' || i.state === 'doing').length, 0);
   h += `<div class="yfil"><span class="pf${pf ? '' : ' on'}" data-pf="">all</span>`
     + cards.map(c => `<span class="pf${pf === c.name ? ' on' : ''}" data-pf="${esc(c.name)}" title="${counts[c.name]} open (yours and its TODO files)">${esc(c.name)}<span class="n">${counts[c.name]}</span></span>`).join('')
@@ -953,7 +962,7 @@ function renderTasksInner() {
     if (q && !tasks.length && !files.some(x => x.act.length) && !match(c.name)) continue;
     const sess = live.byRepo ? Object.entries(live.byRepo).filter(([r]) => repoKey(r) === c.key).flatMap(([, ss]) => ss) : [];
     const p = c.project, first = p && all.find(t => t.project === p);
-    ch += `<div class="pcard"><div class="ph"><span class="pn" data-pf="${esc(c.name)}" title="show only ${esc(c.name)}">${esc(c.name)}</span>`
+    ch += `<div class="pcard" data-card="${esc(c.key)}"><div class="ph"><span class="grip" title="drag to move this card">⋮⋮</span><span class="pn" data-pf="${esc(c.name)}" title="show only ${esc(c.name)}">${esc(c.name)}</span>`
       + (p ? repoLabel(p, first.repo, first.host) + hostLabel(p, first.repo, first.host)
          : (c.repo && c.repo !== c.name ? `<span class="pr" data-goto="${esc(c.repo)}">${esc(c.repo)}</span>` : ''))
       + `<span class="sq">${sess.map(s => `<i style="background:${kindCol[kindOf(s.status)]}" title="${esc(sessTip(s))}"></i>`).join('')}</span>`
@@ -1005,6 +1014,40 @@ function renderTasksInner() {
   }
   grid.innerHTML = h + '</div>';
   masonry();
+}
+// card order: keys (repo, or p:<project>) in the order you dragged them, kept in this browser
+function cardOrder() { try { return JSON.parse(localStorage.getItem('sb-tcards') || '[]'); } catch (e) { return []; } }
+// drag a card by its grip: the card is draggable only while the grip is held, so text in it can still be selected
+{
+  const tg = document.getElementById('tgrid');
+  const clear = () => tg.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+  tg.addEventListener('mousedown', ev => { const g = ev.target.closest('.grip'); if (g) g.closest('.pcard').draggable = true; });
+  tg.addEventListener('mouseup', ev => { const c = ev.target.closest('.pcard[draggable=true]'); if (c && !tstate.drag) c.draggable = false; });
+  tg.addEventListener('dragstart', ev => {
+    const c = ev.target.closest && ev.target.closest('.pcard[draggable=true]'); if (!c) return;
+    tstate.drag = c.dataset.card; c.classList.add('dragging');
+    ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', c.dataset.card);
+  });
+  tg.addEventListener('dragover', ev => {
+    const c = tstate.drag && ev.target.closest('.pcard'); if (!c) return;
+    ev.preventDefault(); clear();
+    if (c.dataset.card === tstate.drag) return;
+    const r = c.getBoundingClientRect(); c.classList.add(ev.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
+  });
+  tg.addEventListener('drop', ev => {
+    const c = tstate.drag && ev.target.closest('.pcard'); if (!c) return;
+    ev.preventDefault();
+    const from = tstate.drag, to = c.dataset.card, after = c.classList.contains('drop-after');
+    if (from === to) return;
+    const keys = [...tg.querySelectorAll('.pcard')].map(x => x.dataset.card).filter(k => k !== from);
+    keys.splice(keys.indexOf(to) + (after ? 1 : 0), 0, from);
+    // keep the cards that are hidden now (filter, search) where they were in the saved order
+    localStorage.setItem('sb-tcards', JSON.stringify([...keys, ...cardOrder().filter(k => !keys.includes(k))]));
+  });
+  tg.addEventListener('dragend', () => {
+    clear(); tstate.drag = ''; tstate.dragPending = false;
+    renderTasks();
+  });
 }
 // the cards keep their own height instead of stretching to the tallest card in their row
 function masonry() {
@@ -1146,7 +1189,7 @@ document.getElementById('tgrid').addEventListener('change', ev => {
     const lbl = a.selectedOptions[0].text, to = a.value; a.value = '';
     if (confirm(to === 'all' ? `Post this task as a notice to ${lbl.replace(' (notice only)', '')} live sessions of ${t.repo}?`
       : to === 'new' ? `Start a new Claude Code session on ${t.host || 'Local'} in ${t.repo}, with this task and its proposal as the first prompt?\n\nIt opens in the background in tmux session agent-rc and shows in Sessions. The task is marked doing.`
-      : `Send this task to ${lbl.split(' · ')[0]}?\n\nIt arrives as a question, so the session handles it and replies; a listening idle session wakes up.`))
+      : `Send this task to ${lbl.split(' · ')[0]}?\n\nIt arrives as a question, so the session handles it and replies; a listening idle session wakes up. The task is marked doing, with this session on it.`))
       taskAction(['send', id, to]);
     return;
   }
@@ -1554,7 +1597,11 @@ async function moveSession(m) {
   toast(`Copying ${m.name} to ${m.to} …`, 0);
   live.move = m;
   if (EMBED) return BRIDGE.postMessage({ action: 'move', sessionId: m.sessionId, from: m.from, to: m.to, force: !!m.force });
-  try { moveDone(await fetch('/api/move', { method: 'POST', body: JSON.stringify(m) }).then(r => r.json())); }
+  try {
+    const r = await fetch('/api/move', { method: 'POST', body: JSON.stringify(m) });
+    // a serve.py started before /api/move existed answers with an HTML 404
+    moveDone(r.ok ? await r.json() : { ok: false, error: `HTTP ${r.status} from the server${r.status === 404 ? ' (serve.py is older than this page: restart it)' : ''}` });
+  }
   catch (e) { moveDone({ ok: false, error: String(e) }); }
 }
 // also called by cc-menubar with the script's result (it has already put the resume command on the clipboard)

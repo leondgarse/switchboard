@@ -5,7 +5,8 @@
 
 Hosts are the names in cc-menubar's session snapshot (~/.cache/cc-menubar/sessions.json), e.g. Local, RTX, MS.
 Copies ~/.claude/projects/<project>/<id>.jsonl and its <id>/ folder (subagent transcripts, tool results),
-rewrites the source home directory (and its real path, if home is a symlink) to the destination's, and writes them
+rewrites the source home directory (and its real path, if home is a symlink) to the destination's, also in its
+~/.claude/projects folder form (-Users-me-… becomes -home-me-…), and writes them
 into the destination's project folder for the rewritten cwd. The source session is left untouched.
 Refuses (unless --force) when the session is running on the destination, or when the destination's copy has turns
 the source doesn't (it was continued there). A copy already there is moved to .switchboard-moved/<time>-<pid>/ first.
@@ -76,7 +77,15 @@ def move(sid, src_name, dst_name, force=False):
                 cwd = m.group(1); break
     prefixes = sorted({p for p in (s_home, s_real) if p and p != d_real}, key=len, reverse=True)
     pat = re.compile("|".join(re.escape(p) for p in prefixes) + r"(?=[/\"\\'\s]|$)") if prefixes else None
-    remap = (lambda t: pat.sub(lambda _m: d_real, t)) if pat else (lambda t: t)
+    # also the projects-folder form of home (/Users/slab -> -Users-slab), as in ~/.claude/projects/-Users-slab-workspace-x
+    enc = sorted({project_dir(p) for p in prefixes} - {project_dir(d_real)}, key=len, reverse=True)
+    epat = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(e) for e in enc) + r")(?=[-/\"\\'\s]|$)") if enc else None
+    def remap(t):
+        if pat:
+            t = pat.sub(lambda _m: d_real, t)
+        if epat:
+            t = epat.sub(lambda _m: project_dir(d_real), t)
+        return t
     new_cwd = remap(cwd)
 
     # 3. rewrite the text files; drop a half-written last line of a transcript still being written

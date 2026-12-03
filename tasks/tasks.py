@@ -633,7 +633,8 @@ def send_board(repo, file, host=""):
 def send(task_id, to=None):
     """Post a task (and its review's proposal) through the room: to one session (its id) as an ask, so it is handled
     and wakes a listening session; without one, as a notice to every live session of the task's repo;
-    to "new", as the first prompt of a new session on the task's host (and the task is marked doing)."""
+    to "new", as the first prompt of a new session on the task's host. Sent to one session or a new one, the task is
+    marked doing with that session's id (sid:)."""
     tasks = load_tasks()
     t = next((x for x in tasks if x["id"] == task_id), None)
     if not t or not t["repo"]:
@@ -664,6 +665,10 @@ def send(task_id, to=None):
     if r.returncode:
         raise SystemExit((r.stdout + r.stderr).strip()[-400:])
     print(r.stdout.strip().splitlines()[0] if r.stdout.strip() else "sent")   # the rest is advice for sessions
+    if to and to != "all":   # one session has it now: the board shows it (name, status) on the task, as for a new one
+        set_state(t, "doing")
+        t["sid"] = to
+        write_tasks(tasks)
 
 
 # ---- output for the page ---------------------------------------------------------------------------------

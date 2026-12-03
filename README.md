@@ -65,7 +65,7 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   text as a hint) saves it under the task without a new review; the answers go along with **Send to…**. **Send to…** posts a task and its proposal through the room: pick one of that
   repo's live sessions (idle ones first, with host and status) and it arrives as an ask, so the session handles it,
   replies, and wakes if it runs `room listen`; or pick "all" for a notice to every live session of the repo; or **a new session** on the project's host, in its repo, with the task and
-  proposal as the first prompt (the task is marked doing, and the session's id is kept on it as `sid:`, so the
+  proposal as the first prompt (sent to one session or a new one, the task is marked doing, and that session's id is kept on it as `sid:`, so the
   board shows that session and its status beside the task; doing tasks are listed under **doing**, apart from next up). It starts the way TermiConnect (`../server_chat`) does: a
   window `crc-new-<stamp>` in the tmux session `agent-rc`, `claude …` (without Remote Control, so the phone isn't
   notified for each one). An unfolded repo TODO item has **Start a new session** too, told to claim the item
