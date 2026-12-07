@@ -244,6 +244,8 @@
   #sgutter path.depends { stroke: var(--e-depends); } #sgutter path.contains { stroke: #9aa0ab; }
   #sgutter path.room { stroke: #7fd8d0; stroke-width: 2.4; stroke-dasharray: none; opacity: .9; }
   .chip-s .mail { color: #c9a7ff; font-weight: 700; margin-left: 6px; }
+  .chip-s .rdn { font: 600 10px var(--mono); color: #c9a7ff; border: 1px solid #5a4a78; border-radius: 4px; padding: 0 4px; margin-right: 5px; cursor: pointer; }
+  .chip-s .rdn:hover { background: #2c2440; }
   .chip-s .ml { font: 11px var(--mono); color: #c9a7ff; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
   .chip-s .st { font: 11px var(--mono); color: #7fd8d0; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
   #sroom { margin-top: 34px; }
@@ -256,6 +258,34 @@
   .lcard .msgs { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; font: 11px var(--mono); max-height: 220px; overflow-y: auto; }
   .lcard .msg { padding: 3px 0; } .lcard .msg .w { color: var(--muted); } .lcard .msg .k { color: #c9a7ff; }
   .lcard .msg.auto { opacity: .65; }
+  /* the room as a chat: conversations on the left, the chosen one's thread on the right */
+  .chat { display: grid; grid-template-columns: 300px 1fr; gap: 12px; margin-bottom: 12px; }
+  .convs { background: var(--card); border: 1px solid var(--line); border-radius: 6px; max-height: 600px; overflow-y: auto; }
+  .conv { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font: 11px var(--mono); border-left: 3px solid transparent; }
+  .conv:hover { background: #ffffff08; } .conv.on { background: #ffffff0d; border-left-color: #7fd8d0; }
+  .conv .cn { display: flex; gap: 6px; align-items: baseline; font: 600 12px var(--mono); }
+  .conv .cn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv .cn .tm { color: var(--muted); font-weight: 400; font-size: 10.5px; flex: none; }
+  .conv .ub { background: #c9a7ff; color: #1a1625; border-radius: 8px; padding: 0 5px; font: 700 10px var(--mono); flex: none; }
+  .conv .lm { color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .convh { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 8px 12px 4px; }
+  .thread { background: var(--card); border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; height: 600px; min-width: 0; }
+  .thread .th { padding: 10px 14px; border-bottom: 1px solid var(--line); flex: none; }
+  .thread .th .tn { font: 600 13px var(--mono); } .thread .th .tp { font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
+  .thread .tb { flex: 1; overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 2px; }
+  .bub-day { align-self: center; font: 10.5px var(--mono); color: var(--muted); margin: 10px 0 4px; padding: 1px 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .bub { max-width: 78%; align-self: flex-start; margin-top: 2px; }
+  .bub.me { align-self: flex-end; } .bub.first { margin-top: 10px; }
+  .bub .who { font: 600 11px var(--mono); margin: 0 0 3px 2px; } .bub.me .who { text-align: right; margin: 0 2px 3px 0; }
+  .bub .bx { background: #262a33; border: 1px solid #333844; border-radius: 4px 12px 12px 12px; padding: 7px 11px; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .bub.me .bx { background: #233040; border-color: #2f4560; border-radius: 12px 4px 12px 12px; }
+  .bub .bx.clip { max-height: 13.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
+  .bub .q { border-left: 2px solid #7fd8d0; padding: 1px 0 1px 8px; margin-bottom: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .bub .ft { font: 10px var(--mono); color: var(--muted); margin: 3px 4px 0; display: flex; gap: 6px; align-items: center; } .bub.me .ft { justify-content: flex-end; }
+  .bub .kt { border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; } .bub .kt.ask { color: var(--a-warm); border-color: #5c4d2a; } .bub .kt.reply { color: #7fd8d0; border-color: #2f5552; }
+  .bub .kt.open { color: #c9a7ff; border-color: #5a4a78; } .bub .more { cursor: pointer; color: var(--accent); }
+  .bub.hl .bx { outline: 1px solid #7fd8d0; }
+  .bub.unread .bx { border-color: #7a64a8; }
   .slegend { font: 11px var(--mono); color: var(--muted); margin-left: auto; }
   .slegend span { display: inline-block; width: 22px; border-top: 2px solid; vertical-align: middle; margin: 0 5px 0 12px; }
   #sgrid.hl .rcell, #sgrid.hl .hcol { opacity: .3; } #sgrid.hl .on { opacity: 1 !important; }
@@ -640,7 +670,7 @@ function renderSessions() {
           + (s.tool === 'cc' && hosts.length > 1 ? '\ndrag to another host\'s column to copy the session there' : '');
         return `<div class="chip-s ${kindOf(s.status)}" data-host="${esc(s.host)}" data-sid="${esc(s.sessionId)}" data-name="${esc(s.name)}" ${s.tool === 'cc' ? 'draggable="true"' : ''} ${cmd ? `data-copy="${esc(cmd)}"` : ''} title="${esc(sessTip(s) + hint)}" style="cursor:${EMBED ? 'pointer' : 'copy'}">
           <div class="top"><span class="d"></span>${esc(truncate(s.name, 26))}${um.length || (room && room.unread[s.sessionId]) ? `<span class="mail" title="${esc('unread room messages:\n' + um.map(m => msgLine(room, m)).join('\n'))}">✉${room.unread[s.sessionId]}</span>` : ''}${s.tool !== 'cc' ? ` <span class="tool">${esc(s.tool.toUpperCase())}</span>` : ''}<span class="age">${esc(s.status)} ${sinceTxt(s.statusSince)}</span></div>
-          <div class="tl">${esc(s.title || '—')}</div>${um.length ? `<div class="ml" title="${esc(um.map(m => msgLine(room, m)).join('\n'))}">✉ ${esc(roomWho(room, um[um.length - 1].sender, um[um.length - 1]))}: ${esc(um[um.length - 1].body)}</div>` : ''}${roomSess[s.sessionId]?.status ? `<div class="st">▸ ${esc(roomSess[s.sessionId].status)}</div>` : ''}</div>`;
+          <div class="tl">${esc(s.title || '—')}</div>${um.length ? `<div class="ml" title="${esc(um.map(m => msgLine(room, m)).join('\n'))}">${canRead(s, room) ? `<span class="rdn" data-read="${esc(s.sessionId)}" title="type a short prompt into its terminal (tmux), so it reads its messages now">read now</span>` : ''}✉ ${esc(roomWho(room, um[um.length - 1].sender, um[um.length - 1]))}: ${esc(um[um.length - 1].body)}</div>` : ''}${roomSess[s.sessionId]?.status ? `<div class="st">▸ ${esc(roomSess[s.sessionId].status)}</div>` : ''}</div>`;
       }).join('') + '</div>';
     }
   }
@@ -676,6 +706,9 @@ function roomWho(room, id, m) {
   if (m && m.sender === id && m.sender_name) return `${m.sender_name}@${m.sender_host}`;
   return id;
 }
+// an idle Claude Code session in tmux with mail waits for its next prompt to read it: "read now" types one for it
+// (tasks.py send read, which also checks the prompt is empty)
+const canRead = (s, room) => (SERVED || EMBED) && s.tool === 'cc' && s.pane && s.status === 'idle' && room && room.unread[s.sessionId] > 0;
 // a session's unread messages: exact from the server's "pending" (newer servers); otherwise the newest messages
 // addressed to it, as many as its unread count
 function unreadMsgs(room, s) {
@@ -691,36 +724,136 @@ function unreadMsgs(room, s) {
 }
 const msgLine = (room, m) => `#${m.id} ${m.kind} ${roomWho(room, m.sender, m)} → ${m.link ? 'link:' + m.link : roomWho(room, m.to_spec)}: ${m.body}`;
 
-// links and their recent messages, from the room server
+// the room as a chat: conversations (each link, each pair talking directly, each repo:/host:/all broadcast) on the
+// left, the chosen one's thread of bubbles on the right (yours on the right side). The choice, scroll position and
+// expanded messages survive the 8 s refresh; a thread scrolled to its end stays at its end as messages arrive.
+const rstate = { conv: localStorage.getItem('sb-rconv') || '', open: new Set(), away: null };   // away: {conv, top} once you scroll up
+const NAME_COLORS = ['#7fd8d0', '#e5b567', '#c9a7ff', '#8fc1ff', '#f29e8e', '#9fd67a', '#e79ad6', '#d8d07f'];
+const nameColor = n => NAME_COLORS[[...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % NAME_COLORS.length];
+const clock = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const dayOf = ts => { const d = new Date(ts * 1000), t = new Date(); const y = new Date(t - 864e5);
+  return d.toDateString() === t.toDateString() ? 'today' : d.toDateString() === y.toDateString() ? 'yesterday' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
+function roomConvs(room) {
+  // a participant: 'you' for a person (human:*, or a name that is one), else name@host as shown, so a session named by
+  // id in one message and by name in another is the same conversation
+  const pk = (id, m) => { const x = roomSessOf(room, id); return id.startsWith('human:') || (x && x.id.startsWith('human:')) ? 'you' : roomWho(room, id, m); };
+  const pname = k => k;
+  const convs = new Map(), add = (key, mk, m) => { if (!convs.has(key)) convs.set(key, { key, msgs: [], ...mk() }); convs.get(key).msgs.push(m); };
+  for (const l of room.links) convs.set('link:' + l.name, { key: 'link:' + l.name, kind: 'link', name: '⇄ ' + l.name, sub: l.purpose, link: l, msgs: [] });
+  for (const m of room.messages) {
+    if (m.link) add('link:' + m.link, () => ({ kind: 'link', name: '⇄ ' + m.link, sub: '' }), m);
+    else if (/^(repo|host):|^all$/.test(m.to_spec)) add('to:' + m.to_spec, () => ({ kind: 'bcast', name: '→ ' + m.to_spec, sub: 'to every live session of ' + m.to_spec }), m);
+    else {
+      const ab = [pk(m.sender, m), pk(m.to_spec)].sort((x, y) => (y === 'you') - (x === 'you') || x.localeCompare(y));   // you first
+      add('dm:' + ab.join(' '), () => ({ kind: 'dm', name: ab.map(pname).join(' ⇄ '), sub: 'direct messages', right: ab[0] }), m);
+    }
+  }
+  const unread = new Set(Object.values(room.pending || {}).flat());
+  return [...convs.values()].map(c => {
+    c.msgs.sort((a, b) => a.ts - b.ts);
+    c.last = c.msgs[c.msgs.length - 1]; c.unread = c.msgs.filter(m => unread.has(m.id)).length;
+    c.right = c.right || 'you'; c.pk = pk; c.unreadIds = unread;
+    return c;
+  }).sort((a, b) => (b.last ? b.last.ts : 0) - (a.last ? a.last.ts : 0));
+}
+function threadHtml(room, c) {
+  const byId = Object.fromEntries(room.messages.map(m => [m.id, m]));
+  const answered = new Set(room.messages.map(m => m.reply_to).filter(Boolean));
+  let h = '', prev = null;
+  for (const m of c.msgs) {
+    const day = dayOf(m.ts), who = roomWho(room, m.sender, m), me = c.pk(m.sender, m) === c.right;
+    if (!prev || dayOf(prev.ts) !== day) { h += `<div class="bub-day">${esc(day)}</div>`; prev = null; }
+    const first = !prev || prev.sender !== m.sender || m.ts - prev.ts > 600;
+    const par = m.reply_to && byId[m.reply_to];
+    const long = m.body.length > 700 || m.body.split('\n').length > 9, open = rstate.open.has(m.id);
+    h += `<div class="bub${me ? ' me' : ''}${first ? ' first' : ''}${c.unreadIds.has(m.id) ? ' unread' : ''}" data-mid="${m.id}">`
+      + (first ? `<div class="who" style="color:${me ? 'var(--text)' : nameColor(who)}">${esc(who)}</div>` : '')
+      + `<div class="bx${long && !open ? ' clip' : ''}">`
+      + (m.reply_to ? `<div class="q" data-jumpm="${m.reply_to}" title="${par ? esc(truncate(par.body, 400)) : 'not among the recent messages'}">↪ #${m.reply_to}${par ? ' ' + esc(roomWho(room, par.sender, par)) + ': ' + esc(truncate(par.body, 90)) : ''}</div>` : '')
+      + esc(m.body) + '</div>'
+      + `<div class="ft"><span class="kt ${esc(m.kind)}">${esc(m.kind)}</span>${m.kind === 'ask' && !answered.has(m.id) ? '<span class="kt open" title="no reply yet">awaiting reply</span>' : ''}`
+      + `<span title="${esc(new Date(m.ts * 1000).toLocaleString() + ' · ' + sinceTxt(m.ts) + ' ago')}">#${m.id} · ${clock(m.ts)}</span>`
+      + (c.unreadIds.has(m.id) ? '<span style="color:#c9a7ff">unread</span>' : '')
+      + (long ? `<span class="more" data-more="${m.id}">${open ? 'show less' : 'show more'}</span>` : '') + '</div></div>';
+    prev = m;
+  }
+  return h || '<div class="bub-day">no messages yet</div>';
+}
 function renderRoom() {
   const el = document.getElementById('sroom'), room = live.room;
   if (!room) { el.innerHTML = '<h3>room</h3><div class="empty">Room server not configured or not reachable (~/.config/switchboard/room.json).</div>'; return; }
-  const sess = Object.fromEntries(room.sessions.map(x => [x.id, x]));
   const who = id => roomWho(room, id);
-  const msgHtml = (m, to) => `<div class="msg ${m.kind}"><span class="w">#${m.id} ${sinceTxt(m.ts)}</span> <span class="k">${esc(m.kind)}</span> ${esc(roomWho(room, m.sender, m))}${to ? ' → ' + esc(to) : ''}${m.reply_to ? ` <span class="w">re #${m.reply_to}</span>` : ''}: ${esc(m.body)}</div>`;
-  let h = `<h3>room · ${room.links.length} links · ${room.messages.length} recent messages</h3><div class="links">`;
-  for (const l of room.links) {
-    const msgs = room.messages.filter(m => m.link === l.name).slice(0, 12);
-    h += `<div class="lcard"><div class="ln">⇄ ${esc(l.name)}</div><div class="lp">${esc(l.purpose)}</div><div class="mem">`
-      + l.members.map(m => `${esc(m.member.startsWith('r:') ? 'repo ' + m.member.slice(2) : 'session ' + who(m.member.slice(2)))}${m.watch.length ? ` <i>watch ${esc(m.watch.join(' '))}</i>` : ''}`).join('<br>')
-      + `<br><i>${l.sessions.length} live session(s) in it now</i></div>`
-      + (msgs.length ? `<div class="msgs">${msgs.map(m => msgHtml(m)).join('')}</div>` : '') + '</div>';
+  const convs = roomConvs(room);
+  const c = convs.find(x => x.key === rstate.conv) || convs.find(x => x.msgs.length) || convs[0];
+  // the thread follows new messages, unless you scrolled up in it (then it stays put); the list keeps its scroll
+  const cl0 = el.querySelector('.convs'), listTop = cl0 ? cl0.scrollTop : 0;
+  const keep = rstate.away && c && rstate.away.conv === c.key ? rstate.away.top : null;
+  let h = `<h3>room · ${room.links.length} links · ${room.messages.length} recent messages</h3>`;
+  if (c) {
+    const group = (title, list) => list.length ? `<div class="convh">${title}</div>` + list.map(x => `<div class="conv${x === c ? ' on' : ''}" data-conv="${esc(x.key)}">`
+      + `<div class="cn"><span class="nm">${esc(x.name)}</span>${x.unread ? `<span class="ub" title="unread">${x.unread}</span>` : ''}<span class="tm">${x.last ? sinceTxt(x.last.ts) : ''}</span></div>`
+      + `<div class="lm">${x.last ? esc(roomWho(room, x.last.sender, x.last)) + ': ' + esc(truncate(x.last.body.replace(/\s+/g, ' '), 90)) : '<i>no messages yet</i>'}</div></div>`).join('') : '';
+    let head = `<div class="tn">${esc(c.name)}</div><div class="tp">${esc(c.sub || '')}${c.msgs.length ? ` · ${c.msgs.length} message${c.msgs.length === 1 ? '' : 's'}` : ''}</div>`;
+    if (c.link) head += `<div class="tp">` + c.link.members.map(m => `${esc(m.member.startsWith('r:') ? 'repo ' + m.member.slice(2) : who(m.member.slice(2)))}${m.watch.length ? ` (watch ${esc(m.watch.join(' '))})` : ''}`).join(' · ')
+      + ` · ${c.link.sessions.length} live session(s) in it now</div>`;
+    h += `<div class="chat"><div class="convs">${group('links', convs.filter(x => x.kind === 'link'))}${group('direct', convs.filter(x => x.kind === 'dm'))}${group('broadcasts', convs.filter(x => x.kind === 'bcast'))}</div>`
+      + `<div class="thread"><div class="th">${head}</div><div class="tb" data-conv="${esc(c.key)}">${threadHtml(room, c)}</div></div></div>`;
   }
   // unread mail per recipient, live or not: an exited session will never read it
   const unreadSess = Object.keys(room.unread).map(id => room.sessions.find(x => x.id === id)).filter(Boolean)
     .sort((x, y) => (x.state === 'exited') - (y.state === 'exited'));
-  if (unreadSess.length) h += `<div class="lcard" style="border-left-color:#c9a7ff"><div class="ln">✉ unread</div><div class="lp">messages not yet read, by recipient</div><div class="msgs">`
+  if (unreadSess.length) h += `<div class="links"><div class="lcard" style="border-left-color:#c9a7ff"><div class="ln">✉ unread</div><div class="lp">messages not yet read, by recipient</div><div class="msgs">`
     + unreadSess.map(x => `<div class="msg"><b>${esc(roomWho(room, x.id))}</b> <span class="w">${esc(x.state)}${x.state === 'exited' ? ': it won\'t read these' : ''}</span>`
       + unreadMsgs(room, { sessionId: x.id }).map(m => `<br>&nbsp;&nbsp;<span class="w">#${m.id} ${sinceTxt(m.ts)}</span> <span class="k">${esc(m.kind)}</span> from ${esc(roomWho(room, m.sender, m))} → ${esc(m.link ? 'link:' + m.link : roomWho(room, m.to_spec))}: ${esc(truncate(m.body, 160))}`).join('')
-      + '</div>').join('') + '</div></div>';
-  const direct = room.messages.filter(m => !m.link).slice(0, 12);
-  h += `<div class="lcard" style="border-left-color:#c9a7ff"><div class="ln">direct messages</div><div class="lp">session to session, outside links</div>`
-    + (direct.length ? `<div class="msgs">${direct.map(m => msgHtml(m, roomWho(room, m.to_spec))).join('')}</div>` : '<div class="mem"><i>none yet</i></div>') + '</div>';
-  el.innerHTML = h + '</div>';
+      + '</div>').join('') + '</div></div></div>';
+  el.innerHTML = h;
+  const tb = el.querySelector('.tb'), cl = el.querySelector('.convs');
+  if (cl) cl.scrollTop = listTop;
+  if (tb) tb.scrollTop = keep ?? tb.scrollHeight;
+  if (c) markRead(room, c);
 }
+// messages to you (a human:* recipient) in the open conversation count as read once its thread is on screen. They keep
+// their "unread" mark until the next refresh, so you still see which were new. Sessions' mail is never touched here:
+// they get theirs from the room's hooks
+const markedRead = new Set();
+function markRead(room, c) {
+  if (EMBED || !SERVED || document.hidden || !document.body.classList.contains('tab-sessions')) return;
+  const r = document.querySelector('#sroom .thread').getBoundingClientRect();
+  if (r.bottom < 80 || r.top > innerHeight - 80) return;
+  const ids = new Set(c.msgs.map(m => m.id));
+  for (const [sid, pend] of Object.entries(room.pending || {})) {
+    if (!sid.startsWith('human:')) continue;
+    const mine = pend.filter(id => ids.has(id) && !markedRead.has(sid + ' ' + id));
+    if (!mine.length) continue;
+    mine.forEach(id => markedRead.add(sid + ' ' + id));
+    fetch('/api/room/read', { method: 'POST', body: JSON.stringify({ session: sid, ids: mine }) })
+      .then(r => { if (!r.ok) mine.forEach(id => markedRead.delete(sid + ' ' + id)); }, () => mine.forEach(id => markedRead.delete(sid + ' ' + id)));
+  }
+}
+// scrolling the page down to the room counts as opening the thread shown there
+let readTimer;
+document.getElementById('sessions').addEventListener('scroll', () => { clearTimeout(readTimer); readTimer = setTimeout(() => {
+  if (!live.room) return;
+  const c = roomConvs(live.room).find(x => x.key === document.querySelector('#sroom .tb')?.dataset.conv); if (c) markRead(live.room, c);
+}, 300); }, { passive: true });
+// scroll events don't bubble: listen in the capture phase. (A hidden tab's thread has no height: no event, no change)
+document.getElementById('sroom').addEventListener('scroll', ev => {
+  const tb = ev.target; if (!tb.classList || !tb.classList.contains('tb')) return;
+  rstate.away = tb.scrollHeight - tb.scrollTop - tb.clientHeight > 40 ? { conv: tb.dataset.conv, top: tb.scrollTop } : null;
+}, true);
+document.getElementById('sroom').addEventListener('click', ev => {
+  const cv = ev.target.closest('[data-conv]');
+  if (cv && cv.classList.contains('conv')) { rstate.conv = cv.dataset.conv; rstate.away = null; localStorage.setItem('sb-rconv', rstate.conv); renderRoom(); return; }
+  const mo = ev.target.closest('[data-more]');
+  if (mo) { const id = +mo.dataset.more, tb = document.querySelector('#sroom .tb'), top = tb.scrollTop;
+    rstate.open.has(id) ? rstate.open.delete(id) : rstate.open.add(id); rstate.away = { conv: tb.dataset.conv, top }; renderRoom(); return; }
+  const jm = ev.target.closest('[data-jumpm]');
+  if (jm) { const b = document.querySelector(`#sroom .bub[data-mid="${jm.dataset.jumpm}"]`);
+    if (b) { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.classList.add('hl'); setTimeout(() => b.classList.remove('hl'), 1500); } }
+});
 
 // ---------- tasks tab ----------
-const tstate = { ri: new Set(), qa: {}, np: { p: '', t: '' }, linking: '', hosting: '', adding: null, editing: null, open: new Set(), more: new Set(), project: '', q: '', fails: [], closed: localStorage.getItem('sb-tclosed') !== '0' };
+const tstate = { reviewing: new Map(), ri: new Set(), qa: {}, np: { p: '', t: '' }, linking: '', hosting: '', adding: null, editing: null, open: new Set(), more: new Set(), project: '', q: '', fails: [], closed: localStorage.getItem('sb-tclosed') !== '0' };
 function reloadTasks(force) {
   const sc = document.createElement('script');
   sc.src = 'tasks/tasks.js?' + Date.now();
@@ -743,7 +876,8 @@ function sendWhat(args) {
 // a command's result: a send says nothing when it works (a short note at the bottom: who got it, or where the new
 // session runs); a failed one stays in the doing box until dismissed. cc-menubar calls this too, and alerts if it can't.
 window.taskResult = ({ args, ok, out }) => {
-  if (args[0] === 'send') {
+  if (args[0] === 'send' && args[1] === 'read') toast((out || '').trim() || (ok ? 'done' : 'no answer'), ok ? 4000 : 8000);
+  else if (args[0] === 'send') {
     if (ok) note(out);
     else { tstate.fails.push({ what: sendWhat(args), err: (out || '').trim() || 'no answer' }); renderTasks(); }
   } else if (!ok) alert(out);
@@ -781,11 +915,14 @@ function dueLabel(d) {
 
 // the session a doing task was sent to (sid: from Send to… a session or a new one): its name and status from the snapshot,
 // else the room; {label, word, kind} or null
+// a session's terminal title ("Tools marketplace for personal tools"), without the status glyph Claude Code puts in
+// front of it ("_ ", "✳ "); '' when it has none. Clipped, so a menu stays narrow.
+const sesTitle = sn => { const x = ((sn && sn.title) || '').replace(/^[^\p{L}\p{N}]+\s+/u, '').trim(); return x.length > 50 ? x.slice(0, 49) + '…' : x; };
 function taskSession(t) {
   if (!t.sid) return null;
   const sn = ((live.snap && live.snap.sessions) || []).find(s => s.sessionId === t.sid);
   const rm = ((live.room && live.room.sessions) || []).find(s => s.id === t.sid);
-  const label = ((sn && sn.name) || (rm && rm.name) || t.sid.slice(0, 8)) + '@' + ((sn && sn.host) || (rm && rm.host) || t.host || 'Local');
+  const label = (sesTitle(sn) || (sn && sn.name) || (rm && rm.name) || t.sid.slice(0, 8)) + '@' + ((sn && sn.host) || (rm && rm.host) || t.host || 'Local');
   if (sn) { const kind = kindOf(sn.status); return { label, kind, word: { idle: 'idle', wait: 'waiting for you', work: 'working' }[kind] }; }
   if (rm) return { label, kind: rm.state === 'live' ? '' : 'gone', word: rm.state === 'live' ? 'status unknown' : rm.state };
   return { label, kind: '', word: 'not seen yet' };
@@ -799,7 +936,7 @@ function taskRow(t, R, opts = {}) {
   const ses = t.state === 'doing' && taskSession(t);
   if (t.state === 'doing') chip += ses ? `<span class="tc doing" title="in session ${esc(ses.label)} (${esc(t.sid)})">doing · ${esc(ses.word)}</span>` : '<span class="tc doing">doing</span>';
   if (t.due && active) chip += `<span class="tc ${late ? 'late' : 'due'}" title="due ${t.due}">${dueLabel(t.due)}</span>`;
-  if (active && t.review === 'skip' && !rv) chip += '<span class="tc pending" title="marked: no Claude review">no review</span>';
+  if (active && t.review === 'skip' && !rv && !tstate.reviewing.has(t.id)) chip += '<span class="tc pending" title="marked: no Claude review">no review</span>';
   else if (active) chip += !rv ? '<span class="tc pending">reviewing…</span>' : rv.error ? '<span class="tc err" title="' + esc(rv.error) + '">review failed</span>'
     : `<span class="tc ${rvClear(t, rv) ? 'clear' : 'unclear'}">${rvClear(t, rv) ? '✓ clear' : '? unclear'}</span><span class="tc">${esc(rv.size || '')}</span>${rv.needs_gpu ? '<span class="tc gpu">GPU</span>' : ''}`;
   if (t.state === 'done' && t.done) chip += `<span class="tc due">${t.done.slice(5)}</span>`;
@@ -827,7 +964,7 @@ function taskRow(t, R, opts = {}) {
       + `<pre>${esc(rv.proposal || '')}</pre>`
       + (rv.files && rv.files.length ? `<div class="fl">files: ${rv.files.map(esc).join(' · ')}</div>` : '')
       + (rv.needs_gpu ? `<div class="fl">needs a GPU: <code>ssh ${esc(rv.gpu_host || '')}</code></div>` : '');
-  } else h += rv && rv.error ? 'Review failed: ' + esc(rv.error) : t.review === 'skip' ? 'No Claude review for this one (marked to skip).' : 'Claude is reviewing this task…';
+  } else h += rv && rv.error ? 'Review failed: ' + esc(rv.error) : t.review === 'skip' && !tstate.reviewing.has(t.id) ? 'No Claude review for this one (marked to skip).' : 'Claude is reviewing this task…';
   h += `<div class="fl">${esc(t.project)}${repo ? ' · repo ' + esc(repo) : ''}${t.host ? ' on ' + esc(t.host) : ''}${t.added ? ' · added ' + t.added : ''}${t.since && t.state === 'doing' ? ' · doing since ' + t.since : ''}${ses ? ' in ' + esc(ses.label) + ' (' + esc(ses.word) + ', ' + esc(t.sid) + ')' : ''}${t.done ? ' · closed ' + t.done : ''}</div>`;
   h += `<div class="btns">`
     + (active ? `<button class="small" data-act="${t.state === 'doing' ? 'pause' : 'start'}">${t.state === 'doing' ? 'Pause' : 'Start'}</button>` : '')
@@ -852,7 +989,8 @@ function sendTargets(t) {
   const mine = (live.room.sessions || []).filter(s => !s.id.startsWith('human:') && (s.repo || '').split('/')[0] === top
     && (snap[s.id] ? s.state !== 'exited' : s.state === 'live' && !scanned.has(s.host)));
   const rank = { idle: 0, wait: 1, work: 2 };
-  return mine.map(s => ({ ...s, kind: snap[s.id] ? kindOf(snap[s.id].status) : '', label: (snap[s.id] && snap[s.id].name) || s.name || s.id.slice(0, 8) }))
+  return mine.map(s => ({ ...s, kind: snap[s.id] ? kindOf(snap[s.id].status) : '', label: sesTitle(snap[s.id]) || (snap[s.id] && snap[s.id].name) || s.name || s.id.slice(0, 8),
+    name: (snap[s.id] && snap[s.id].name) || s.name || s.id.slice(0, 8) }))
     .sort((a, b) => (rank[a.kind] ?? 3) - (rank[b.kind] ?? 3) || (b.repo === t.repo) - (a.repo === t.repo) || b.last_seen - a.last_seen);
 }
 function sendMenu(t) {
@@ -860,7 +998,7 @@ function sendMenu(t) {
   if (!t.repo) return '<button class="small" disabled>Send to sessions</button>';
   return `<select data-act="sendto" title="start a new session on it, or post it to a live one through the room"><option value="">Send to…</option>`
     + `<option value="new">▶ a new session on ${esc(t.host || 'Local')}</option>`
-    + ts.map(s => `<option value="${esc(s.id)}">${esc(s.label)}@${esc(s.host)} · ${word[s.kind] || 'status unknown'}${(s.polling || []).some(p => p.startsWith('listen')) ? ' · listening' : ''}</option>`).join('')
+    + ts.map(s => `<option value="${esc(s.id)}" title="${esc(s.name)}">${esc(s.label)} @${esc(s.host)} · ${word[s.kind] || 'status unknown'}${(s.polling || []).some(p => p.startsWith('listen')) ? ' · listening' : ''}</option>`).join('')
     + (ts.length > 1 ? `<option value="all">all ${ts.length} (notice only)</option>` : '') + '</select>';
 }
 // the repo next to a project's name on its card: click it to pick another one (tasks.py edit <id> repo=…)
@@ -915,7 +1053,13 @@ function renderTasks() {
 function renderTasksInner() {
   const T = window.TASKS, grid = document.getElementById('tgrid'), meta = document.getElementById('tmeta');
   if (!T) { grid.innerHTML = '<div class="empty">No task data yet: run <code>python3 tasks/tasks.py collect</code>.</div>'; return; }
-  const R = T.reviews || {};
+  const R = { ...(T.reviews || {}) };
+  // reviews started here (Review now / again) run in the background: until a different result lands (or 6 min pass,
+  // past tasks.py's 300 s limit) the task shows "reviewing…", not its old review or "marked to skip"
+  for (const [id, p] of tstate.reviewing) {
+    if (JSON.stringify(R[id] || null) !== p.old || Date.now() - p.at > 360e3) tstate.reviewing.delete(id);
+    else delete R[id];
+  }
   const mine = T.tasks.filter(t => t.state !== 'dropped');
   const openMine = mine.filter(t => t.state === 'open' || t.state === 'doing');
   const unclear = openMine.filter(t => R[t.id] && R[t.id].clear === false).length;
@@ -1132,7 +1276,10 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   if (act === 'pri') { t.pri = t.pri === 'high' ? '' : 'high'; renderTasks(); taskAction(['edit', id, 'pri=' + t.pri]); }
   if (act === 'edit') editText(t);
   if (act === 'drop' && confirm('Drop this task? (it stays in tasks.md as [-])')) set('dropped');
-  if (act === 'rereview') { delete window.TASKS.reviews[id]; renderTasks(); taskAction(['review', id]); }
+  if (act === 'rereview') {
+    tstate.reviewing.set(id, { old: JSON.stringify(window.TASKS.reviews[id] || null), at: Date.now() });
+    renderTasks(); taskAction(['review', id, '--bg']);
+  }
 });
 // editing a task's text in place, on its line (tstate.editing = { id, v }): Enter or leaving the box saves, Esc cancels
 function editText(t) { getSelection()?.removeAllRanges(); tstate.editing = { id: t.id, v: t.text, focus: true }; renderTasks(); }
@@ -1558,6 +1705,8 @@ sgrid.addEventListener('click', async ev => {
   const go = ev.target.closest('[data-goto]')?.dataset.goto;
   if (go) { setTab('arch'); select(go); const g = geo[go]; if (g) { view.x = innerWidth / 2 - (g.x + g.w / 2) * view.k; view.y = innerHeight / 2 - (g.y + g.h / 2) * view.k; applyView(); } return; }
   const t = document.getElementById('stoast');
+  const rd = ev.target.closest('[data-read]');
+  if (rd) { toast('Asking ' + rd.closest('.chip-s').dataset.name + ' to read its messages…', 0); taskAction(['send', 'read', rd.dataset.read]); return; }
   const chip = ev.target.closest('.chip-s');
   if (EMBED && chip) {
     BRIDGE.postMessage({ action: 'activate', host: chip.dataset.host, sessionId: chip.dataset.sid });

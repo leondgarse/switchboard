@@ -14,8 +14,10 @@
                                             or to a new session (a tmux window on the task's host, in its repo)
   tasks.py send item <repo> <file> <line> [<host>]   a new session for one item of a repo's TODO file
   tasks.py send board <repo> <file> [<host>]         a new session that works through a repo's TODO file
+  tasks.py send read <session id>                    an idle session (in tmux) reads its room messages now
                                             (with `room todo ready/claim/done`, until nothing is left to pick)
   tasks.py review [<id>…] [--all]           ask Claude whether new tasks are clear + for a short proposal
+                                            (--bg: start it detached and return at once)
   tasks.py collect                          read tasks.md and the repos' TODO.md files into tasks.js
 
 Reviews run `claude -p` locally in the task's repo, with read-only tools (Read, Grep, Glob) and the room hooks
@@ -33,6 +35,7 @@ ROOT_DIR = HERE.parent
 TASKS_MD, REVIEWS, OUT_JS = HERE / "tasks.md", HERE / "reviews.json", HERE / "tasks.js"
 WORKSPACE = Path(os.path.expanduser("~/workspace"))
 HOSTS_CONFIG = Path(os.path.expanduser("~/.config/cc-menubar/config.json"))
+SNAPSHOT = Path(os.path.expanduser("~/.cache/cc-menubar/sessions.json"))   # cc-menubar's sessions, every ~5 s
 REMOTE_CACHE = Path(os.path.expanduser("~/.cache/switchboard/todos"))   # per host: last TODO read, repo list
 REMOTE_TTL = 60   # seconds a host's TODO files are reused before collect asks it again
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
@@ -630,6 +633,66 @@ def send_board(repo, file, host=""):
     print(start_session(f.get("host", ""), repo, BOARD_PROMPT.format(file=file, room=ROOM_BIN)))
 
 
+READ_PROMPT = "[switchboard] You have new room messages (with this prompt): read them and act on them."
+
+
+def send_read(sid):
+    """Have an idle session read its room mail now: type a short prompt into its tmux pane, so the room's
+    UserPromptSubmit hook hands it the messages. Only at an empty prompt: a draft there would be sent along."""
+    try:
+        snap = json.loads(SNAPSHOT.read_text())
+    except (OSError, ValueError):
+        raise SystemExit("no session snapshot from cc-menubar")
+    s = next((x for x in snap.get("sessions", []) if x.get("sessionId") == sid), None)
+    if not s or time.time() - float(snap.get("generated") or 0) > 120:
+        raise SystemExit("that session isn't in a fresh cc-menubar snapshot; reload Sessions")
+    who = f"{s['name']}@{s['host']}"
+    if s.get("tool") != "cc" or not s.get("pane"):
+        raise SystemExit(f"{who} isn't a Claude Code session in tmux: open it and send any prompt")
+    if s.get("status") != "idle":
+        raise SystemExit(f"{who} is {s.get('status')}: it reads its messages at its next step, or once you answer it")
+    target = ssh_target(s["host"])
+    pre = 'export PATH="$HOME/.local/bin:$PATH:/usr/local/bin:/opt/homebrew/bin"; '
+
+    def sh(script):
+        cmd = (["/usr/bin/ssh"] + SSH_OPTS + [target, "sh -c " + shlex.quote(pre + script)]) if target else ["/bin/sh", "-c", pre + script]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        if r.returncode:
+            raise SystemExit(f"couldn't reach {who}'s pane: " + (r.stdout + r.stderr).strip()[-200:])
+        return r.stdout
+
+    pane = shlex.quote(s["pane"])
+    # the pane, on whichever tmux server has it (a session may run under its own socket, tmux -L <name>): its title
+    # and screen, from every server that has a pane with that id
+    if os.environ.get("SB_TMUX"):
+        socks = f'for T in "{os.environ["SB_TMUX"]}"; do'
+    else:
+        socks = 'for s in "${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)"/*; do [ -S "$s" ] || continue; T="tmux -S $s";'
+    out = sh(socks + f' t=$($T display-message -p -t {pane} "#{{pane_id}} #{{pane_title}}" 2>/dev/null) || continue; '
+             f'[ "${{t%% *}}" = {pane} ] || continue; printf "\\036%s\\037%s\\n" "$T" "${{t#* }}"; $T capture-pane -e -p -t {pane}; done')
+    found = [c.split("\x1f", 1) for c in out.split("\x1e")[1:]]
+    found = [(c[0], c[1].split("\n", 1)) for c in found]   # (tmux command, [title, screen])
+    clean = lambda x: re.sub(r"^[^\w]+\s+", "", x.strip())
+    if len(found) > 1:
+        found = [f for f in found if clean(f[1][0]) == clean(s.get("title") or "")]
+    if len(found) != 1:
+        raise SystemExit(f"couldn't find {who}'s tmux pane {s['pane']}" + (" (several match)" if found else ""))
+    tmux, (_, screen) = found[0][0], (found[0][1] + [""])[:2]
+    # the input box is the line between the last two ──── rules: "❯" alone when empty. Dim text there is Claude
+    # Code's suggestion, not a draft: typing replaces it
+    esc_ = lambda x: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", x)
+    lines = screen.rstrip("\n").split("\n")
+    rules = [i for i, l in enumerate(lines) if esc_(l).strip().startswith("─" * 8)]
+    box = lines[rules[-2] + 1:rules[-1]] if len(rules) >= 2 else []
+    if not box or not esc_(box[0]).lstrip().startswith("❯"):
+        raise SystemExit(f"{who} isn't at its prompt (a menu or dialog?): open it and look")
+    typed = esc_("".join(re.sub(r"\x1b\[2m.*?(?=\x1b\[(?:0|22)?m|$)", "", l) for l in box))
+    if typed.replace("❯", "").replace("\xa0", " ").strip():
+        raise SystemExit(f"{who} has a draft in its prompt; not typing over it: open it and send it yourself")
+    sh(f"{tmux} send-keys -t {pane} -l {shlex.quote(READ_PROMPT)} && sleep 0.3 && {tmux} send-keys -t {pane} Enter")
+    print(f"{who} is reading its messages")
+
+
 def send(task_id, to=None):
     """Post a task (and its review's proposal) through the room: to one session (its id) as an ask, so it is handled
     and wakes a listening session; without one, as a notice to every live session of the task's repo;
@@ -656,7 +719,8 @@ def send(task_id, to=None):
     repo = t["repo"].split("/")[0] if not (WORKSPACE / t["repo"] / ".git").exists() else t["repo"]
     room = os.path.expanduser("~/.local/bin/room")
     if to and to != "all":   # --local: from the board we are "you", not a session, so a target on this host is fine
-        cmd = [room, "send", to, body + "\nPlease take this on if it fits your current work, and reply whether you will.",
+        cmd = [room, "send", to, body + "\nPlease take this on if it fits your current work. No reply to say you will: reply once, "
+               "when it is done (what changed, the commit), or now if you won't take it (why).",
                "--ask", "--local"]
     else:
         cmd = [room, "send", "repo:" + repo, body]
@@ -725,9 +789,15 @@ def main():
             send_item(a[1], a[2], int(a[3]), a[4] if len(a) > 4 else "")
         elif a[0] == "board":   # send board <repo> <file> [<host>]: a new session that works through the file
             send_board(a[1], a[2], a[3] if len(a) > 3 else "")
+        elif a[0] == "read":   # send read <session id>: an idle session reads its room mail now
+            return send_read(a[1])
         else:
             send(a[0], a[1] if len(a) > 1 else None)
         collect()
+    elif cmd == "review" and "--bg" in a:   # from the tab: callers wait at most 120 s, a review may take 300
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "review"] + [x for x in a if x != "--bg"],
+                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("reviewing in the background")
     elif cmd == "review":
         review([x for x in a if not x.startswith("--")] or None, "--all" in a)
     elif cmd == "collect":

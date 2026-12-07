@@ -158,12 +158,14 @@ class Room:
         self.cond.notify_all()
         return {"id": mid, "recipients": sorted(rcpt), "held": sorted(held)}   # held: repos waiting for a session
 
-    def inbox(self, sid, mark=True, kinds=None):
+    def inbox(self, sid, mark=True, kinds=None, ids=None):
         rows = self.q("""SELECT m.*, s.name AS sender_name, s.host AS sender_host FROM deliveries d
                          JOIN messages m ON m.id=d.msg LEFT JOIN sessions s ON s.id=m.sender
                          WHERE d.session=? AND d.read IS NULL ORDER BY m.id""", sid)
         if kinds:
             rows = [r for r in rows if r["kind"] in kinds]
+        if ids is not None:   # only these messages (the board marks one conversation read)
+            rows = [r for r in rows if r["id"] in ids]
         if mark and rows:
             self.db.executemany("UPDATE deliveries SET read=? WHERE msg=? AND session=?",
                                 [(time.time(), r["id"], sid) for r in rows])
@@ -283,7 +285,8 @@ class Handler(BaseHTTPRequestHandler):
                     kinds = qs["kinds"].split(",") if qs.get("kinds") else None
                     if qs.get("session"):
                         R.seen(qs["session"])
-                    return self.reply(200, R.inbox(qs["session"], qs.get("mark", "1") == "1", kinds))
+                    ids = {int(x) for x in qs["ids"].split(",") if x.isdigit()} if "ids" in qs else None
+                    return self.reply(200, R.inbox(qs["session"], qs.get("mark", "1") == "1", kinds, ids))
                 if u.path == "/listen":   # long-poll for any new message (of some kinds) for a session
                     sid = qs["session"]
                     kinds = qs["kinds"].split(",") if qs.get("kinds") else None

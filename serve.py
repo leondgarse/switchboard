@@ -12,7 +12,7 @@ POST /api/relayout                    -> recompute the layered layout from scrat
 POST /api/move    {sessionId, from, to, force?} -> copy a session's transcript to another host (move_session.py)
 Each save re-renders graph.js and the vault (no rescan).
 """
-import json, os, subprocess, sys, threading, time, urllib.request
+import json, os, subprocess, sys, threading, time, urllib.parse, urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -89,6 +89,28 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/room/read":   # mark messages to you read: {session: "human:…", ids: [n, …]}
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                sid, ids = str(body["session"]), [int(x) for x in body["ids"]]
+                c = json.loads((Path.home() / ".config" / "switchboard" / "room.json").read_text())
+            except Exception:
+                return self.send_error(400)
+            if not sid.startswith("human:") or not ids:   # never a session's: it would never get them
+                return self.send_error(403)
+            q = urllib.parse.urlencode({"session": sid, "ids": ",".join(map(str, ids))})
+            req = urllib.request.Request(c["url"].rstrip("/") + "/inbox?" + q, headers={"Authorization": "Bearer " + c.get("token", "")})
+            try:
+                with urllib.request.urlopen(req, timeout=4) as r:
+                    n = len(json.loads(r.read()))
+            except Exception as e:
+                return self.send_error(502, str(e))
+            out = json.dumps({"ok": True, "read": n}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            return self.wfile.write(out)
         if self.path in ("/api/tasks", "/api/open", "/api/move"):
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
