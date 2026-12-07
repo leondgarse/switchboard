@@ -272,6 +272,10 @@
   .conv .cn .tm { color: var(--muted); font-weight: 400; font-size: 10.5px; flex: none; }
   .conv .ub { background: #c9a7ff; color: #1a1625; border-radius: 8px; padding: 0 5px; font: 700 10px var(--mono); flex: none; }
   .conv .lm { color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv .hx { visibility: hidden; color: var(--muted); font-weight: 400; cursor: pointer; padding: 0 2px; flex: none; }
+  .conv:hover .hx { visibility: visible; } .conv .hx:hover { color: var(--text); }
+  .conv.old { opacity: .5; } .conv.old:hover, .conv.old.on { opacity: .85; }
+  .convf { padding: 8px 12px; font: 11px var(--mono); color: var(--accent); cursor: pointer; }
   .convh { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 8px 12px 4px; }
   .thread { background: var(--card); border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; height: max(400px, calc(100vh - 140px)); min-width: 0; }
   .thread .th { padding: 10px 14px; border-bottom: 1px solid var(--line); flex: none; }
@@ -735,7 +739,14 @@ const msgLine = (room, m) => `#${m.id} ${m.kind} ${roomWho(room, m.sender, m)} �
 // the room as a chat: conversations (each link, each pair talking directly, each repo:/host:/all broadcast) on the
 // left, the chosen one's thread of bubbles on the right (yours on the right side). Messages show in full. The choice and
 // scroll position survive the 8 s refresh; a thread scrolled to its end stays at its end as messages arrive.
-const rstate = { conv: localStorage.getItem('sb-rconv') || '', away: null };   // away: {conv, top} once you scroll up
+const rstate = { conv: localStorage.getItem('sb-rconv') || '', away: null, showOld: false,
+  hidden: JSON.parse(localStorage.getItem('sb-rhidden') || '{}') };   // hidden: {conv key: newest message id when hidden}
+// the list hides a conversation quiet for RHIDE_DAYS, or one you hid (×) until a newer message comes; never one with
+// unread messages. The messages stay on the server; "show N older" brings them back
+const RHIDE_DAYS = 7;
+const convHidden = x => !x.unread && (x.key in rstate.hidden && (x.last ? x.last.id : 0) <= rstate.hidden[x.key]
+  || !!x.last && Date.now() / 1000 - x.last.ts > RHIDE_DAYS * 86400);
+const saveHidden = () => localStorage.setItem('sb-rhidden', JSON.stringify(rstate.hidden));   // away: {conv, top} once you scroll up
 const NAME_COLORS = ['#7fd8d0', '#e5b567', '#c9a7ff', '#8fc1ff', '#f29e8e', '#9fd67a', '#e79ad6', '#d8d07f'];
 // a fake avatar: a 5x5 mirrored identicon from the name@host (so case-demos-a1 and case-demos-9c differ), in the
 // name's colour; you get a plain one
@@ -805,19 +816,24 @@ function renderRoom() {
   const convs = roomConvs(room);
   const mine = Object.entries(room.pending || {}).filter(([k]) => k.startsWith('human:')).reduce((a, [, v]) => a + v.length, 0);
   document.getElementById('roomCount').textContent = (room.links.length ? ' ' + room.links.length : '') + (mine ? ' ✉' + mine : '');
-  const c = convs.find(x => x.key === rstate.conv) || convs.find(x => x.msgs.length) || convs[0];
+  const nHidden = convs.filter(convHidden).length, shown = rstate.showOld ? convs : convs.filter(x => !convHidden(x));
+  const c = shown.find(x => x.key === rstate.conv) || shown.find(x => x.msgs.length) || shown[0];
   // the thread follows new messages, unless you scrolled up in it (then it stays put); the list keeps its scroll
   const cl0 = el.querySelector('.convs'), listTop = cl0 ? cl0.scrollTop : 0;
   const keep = rstate.away && c && rstate.away.conv === c.key ? rstate.away.top : null;
   let h = `<h3>room · ${room.links.length} links · ${room.messages.length} recent messages</h3>`;
+  const more = nHidden ? `<div class="convf" data-showold>${rstate.showOld ? 'hide older and hidden' : `show ${nHidden} older or hidden`}</div>` : '';
+  if (!c && nHidden) h += `<div class="chat"><div class="convs"><div class="convh">nothing in the last ${RHIDE_DAYS} days</div>${more}</div><div></div></div>`;
   if (c) {
-    const group = (title, list) => list.length ? `<div class="convh">${title}</div>` + list.map(x => `<div class="conv${x === c ? ' on' : ''}" data-conv="${esc(x.key)}">`
-      + `<div class="cn">${x.who ? `<span class="avp">${x.who.filter(w => w !== 'you').map(w => avatar(w, 18)).join('')}</span>` : ''}<span class="nm">${esc(x.name)}</span>${x.unread ? `<span class="ub" title="unread">${x.unread}</span>` : ''}<span class="tm">${x.last ? sinceTxt(x.last.ts) : ''}</span></div>`
+    const hx = x => x.unread ? '' : convHidden(x) ? (x.key in rstate.hidden ? `<span class="hx" data-unhide="${esc(x.key)}" title="unhide">↺</span>` : '')
+      : `<span class="hx" data-hide="${esc(x.key)}" title="hide until a new message comes">×</span>`;
+    const group = (title, list) => list.length ? `<div class="convh">${title}</div>` + list.map(x => `<div class="conv${x === c ? ' on' : ''}${convHidden(x) ? ' old' : ''}" data-conv="${esc(x.key)}">`
+      + `<div class="cn">${x.who ? `<span class="avp">${x.who.filter(w => w !== 'you').map(w => avatar(w, 18)).join('')}</span>` : ''}<span class="nm">${esc(x.name)}</span>${x.unread ? `<span class="ub" title="unread">${x.unread}</span>` : ''}<span class="tm">${x.last ? sinceTxt(x.last.ts) : ''}</span>${hx(x)}</div>`
       + `<div class="lm">${x.last ? esc(roomWho(room, x.last.sender, x.last)) + ': ' + esc(truncate(x.last.body.replace(/\s+/g, ' '), 90)) : '<i>no messages yet</i>'}</div></div>`).join('') : '';
     let head = `<div class="tn">${esc(c.name)}</div><div class="tp">${esc(c.sub || '')}${c.msgs.length ? ` · ${c.msgs.length} message${c.msgs.length === 1 ? '' : 's'}` : ''}</div>`;
     if (c.link) head += `<div class="tp">` + c.link.members.map(m => `${esc(m.member.startsWith('r:') ? 'repo ' + m.member.slice(2) : who(m.member.slice(2)))}${m.watch.length ? ` (watch ${esc(m.watch.join(' '))})` : ''}`).join(' · ')
       + ` · ${c.link.sessions.length} live session(s) in it now</div>`;
-    h += `<div class="chat"><div class="convs">${group('links', convs.filter(x => x.kind === 'link'))}${group('direct', convs.filter(x => x.kind === 'dm'))}${group('broadcasts', convs.filter(x => x.kind === 'bcast'))}</div>`
+    h += `<div class="chat"><div class="convs">${group('links', shown.filter(x => x.kind === 'link'))}${group('direct', shown.filter(x => x.kind === 'dm'))}${group('broadcasts', shown.filter(x => x.kind === 'bcast'))}${more}</div>`
       + `<div class="thread"><div class="th">${head}</div><div class="tb" data-conv="${esc(c.key)}">${threadHtml(room, c)}</div></div></div>`;
   }
   // unread mail per recipient, live or not: an exited session will never read it
@@ -863,6 +879,11 @@ document.getElementById('sroom').addEventListener('scroll', ev => {
   rstate.away = tb.scrollHeight - tb.scrollTop - tb.clientHeight > 40 ? { conv: tb.dataset.conv, top: tb.scrollTop } : null;
 }, true);
 document.getElementById('sroom').addEventListener('click', ev => {
+  const hd = ev.target.closest('[data-hide],[data-unhide]');
+  if (hd) { const k = hd.dataset.hide || hd.dataset.unhide;
+    if (hd.dataset.hide) { const x = roomConvs(live.room).find(y => y.key === k); rstate.hidden[k] = x && x.last ? x.last.id : 0; } else delete rstate.hidden[k];
+    saveHidden(); renderRoom(); return; }
+  if (ev.target.closest('[data-showold]')) { rstate.showOld = !rstate.showOld; renderRoom(); return; }
   const cv = ev.target.closest('[data-conv]');
   if (cv && cv.classList.contains('conv')) { rstate.conv = cv.dataset.conv; rstate.away = null; localStorage.setItem('sb-rconv', rstate.conv); renderRoom(); return; }
   const jm = ev.target.closest('[data-jumpm]');

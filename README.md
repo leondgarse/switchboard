@@ -12,8 +12,10 @@ A map of the git repos under `~/workspace`, plus the Claude Code sessions runnin
   repo:/host:/all broadcast, with unread counts), the chosen one's thread of bubbles on the right (yours on the right,
   replies quoting what they answer, asks without a reply marked; messages to you count as read once their thread is on
   screen, through `POST /api/room/read`, which never touches a session's own mail), and an **✉ unread** card listing
-  who has unread messages, from whom (exited sessions too: they won't read them). The tab's badge counts links and
-  messages waiting for you.
+  who has unread messages, from whom (exited sessions too: they won't read them). The list hides conversations quiet for 7 days,
+  and any you hide with × until a newer message comes (never one with unread messages); **show N older or hidden**
+  at its foot brings them back, dimmed, with ↺ to unhide. Only the board hides them: the messages stay on the server.
+  The tab's badge counts links and messages waiting for you.
 
 ## Run
 
