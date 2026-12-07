@@ -4,15 +4,16 @@ A map of the git repos under `~/workspace`, plus the Claude Code sessions runnin
 
 - **Architecture tab:** each repo is a card, and submodules or nested repos sit inside their parent's box. References between repos read left to right: a repo naming another one, or depending on its package. Each link has a short editable label (`labels.json`), and `case-demos` is the hub. Live sessions show as small squares on each card: red is waiting for input, orange is working, green is idle. `[` (or « in the sidebar) hides the sidebar.
 - **Sessions tab:** one row per repo that has a live session and one column per host. Arcs on the left show which running sessions *should* talk, based on how the repo map connects their repos. Click a session to copy its `claude --resume` command; for a remote host it's wrapped in `ssh -t`. Drag a Claude Code session onto another host's column to copy it there (`move_session.py`): its transcript and subagent folder are copied with the home directory rewritten, and the `claude -r` command for that host is put on the clipboard. The original session stays open. It refuses when the session is running on the destination or that host's copy was continued there (it has turns the source lacks); you can then force it, and the replaced copy is kept in `.switchboard-moved/`.
-  Below the grid is the room, as a chat: conversations on the left (each link, each pair talking directly, each
+  A session with unread mail shows the sender and the newest message on its card; when it is idle in tmux, **read now**
+  there types a short prompt into its terminal so it reads them at once (`tasks.py send read <session id>`; refused if a
+  draft is in its prompt). Contact with a session on a host the board doesn't poll (a colleague's machine), by direct
+  message or a shared link, shows on the repo row as an orange **outside link**.
+- **Room tab:** the room as a chat: conversations on the left (each link, each pair talking directly, each
   repo:/host:/all broadcast, with unread counts), the chosen one's thread of bubbles on the right (yours on the right,
   replies quoting what they answer, asks without a reply marked; messages to you count as read once their thread is on
-  screen, through `POST /api/room/read`, which never touches a session's own mail), and an **✉ unread** card
-  listing who has unread messages, from whom (exited sessions too: they won't read them). A session with unread mail
-  shows the sender and the newest message on its card; when it is idle in tmux, **read now** there types a short prompt
-  into its terminal so it reads them at once (`tasks.py send read <session id>`; refused if a draft is in its prompt).
-  Contact with a session on a host the board doesn't poll (a
-  colleague's machine), by direct message or a shared link, shows on the repo row as an orange **outside link**.
+  screen, through `POST /api/room/read`, which never touches a session's own mail), and an **✉ unread** card listing
+  who has unread messages, from whom (exited sessions too: they won't read them). The tab's badge counts links and
+  messages waiting for you.
 
 ## Run
 
