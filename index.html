@@ -155,8 +155,9 @@
   .ti .cb { width: 13px; height: 13px; border: 1.3px solid #6b6f7a; border-radius: 3px; flex: none; margin-top: 2px; cursor: pointer; }
   .ti .cb:hover { border-color: var(--s-idle); }
   .ti.done .tx { text-decoration: line-through; color: var(--muted); } .ti.done .cb { background: var(--s-idle); border-color: var(--s-idle); }
-  .ti .tx { flex: 1; line-height: 1.45; cursor: pointer; word-break: break-word; }
-  .ti .chips2 { display: flex; gap: 4px; flex: none; }
+  .ti .tbd { flex: 1; min-width: 0; }
+  .ti .tx { display: block; line-height: 1.45; cursor: pointer; word-break: break-word; }
+  .ti .chips2 { display: flex; gap: 4px; float: right; margin-left: 8px; height: 16px; }   /* under one text line, so only the first line wraps short */
   .tc { font: 600 10px var(--mono); padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); line-height: 16px; }
   .tc.clear { color: var(--s-idle); border-color: #3c5a41; } .tc.unclear { color: var(--a-warm); border-color: #5c4d2a; }
   .tc.pending { color: var(--muted); } .tc.err { color: var(--danger); } .tc.gpu { color: #7fd8d0; border-color: #2f5552; }
@@ -198,7 +199,7 @@
   .pcard .ph select { background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: 10.5px var(--mono); padding: 0 2px; }
   .padd { font: 600 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 15px; cursor: pointer; letter-spacing: 0; text-transform: none; }
   .padd:hover { color: var(--accent); border-color: var(--accent); } .padd.pdel:hover { color: var(--danger); border-color: var(--danger); }
-  .ti .tedit { flex: 1; min-width: 0; } .ti .tediti { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; font: 12px var(--mono); }
+  .ti .tedit { display: block; overflow: hidden; } .ti .tediti { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; font: 12px var(--mono); }
   .tnew { margin: 2px 0 6px; } .tnew input { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: 12px var(--mono); }
   .tnew input:focus { outline: 1px solid var(--accent); }
   .ysec .sub { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
@@ -804,11 +805,14 @@ function taskRow(t, R, opts = {}) {
   if (t.state === 'done' && t.done) chip += `<span class="tc due">${t.done.slice(5)}</span>`;
   let h = `<div class="ti${done || t.state === 'dropped' ? ' done' : ''}" data-tid="${t.id}"><span class="cb" data-act="toggle" title="${done ? 'reopen' : 'mark done'}"></span>`
     + `<span class="star${t.pri === 'high' ? ' on' : ''}" data-act="pri" title="high priority">${t.pri === 'high' ? '★' : '☆'}</span>`
+    // the chips float right of the text's first line, so a long text wraps under them instead of in a narrow column
+    + `<span class="tbd"><span class="chips2">`
+    + (opts.project ? `<span class="pj" data-pf="${esc(t.project)}" title="show only ${esc(t.project)}">${esc(t.project)}</span>` : '')
+    + chip + '</span>'
     + (tstate.editing && tstate.editing.id === t.id
       ? `<form class="tedit"><input class="tediti" value="${esc(tstate.editing.v)}" title="Enter saves, Esc cancels" autocomplete="off"></form>`
       : `<span class="tx" data-act="expand" title="click for details · double-click to edit">${mdInline(t.text)}</span>`)
-    + (opts.project ? `<span class="pj" data-pf="${esc(t.project)}" title="show only ${esc(t.project)}">${esc(t.project)}</span>` : '')
-    + `<span class="chips2">${chip}</span></div>`;
+    + '</span></div>';
   if (!isOpen) return h;
   const repo = repoKey(t.repo), projects = [...new Set(window.TASKS.tasks.map(x => x.project))];
   h += '<div class="tdet">';
