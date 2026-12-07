@@ -179,6 +179,7 @@
   .ti .pj { font: 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; line-height: 16px; cursor: pointer; flex: none; }
   .ti .pj:hover { color: var(--accent); }
   .tc.due { color: var(--muted); } .tc.late { color: var(--danger); border-color: #5a2f2f; } .tc.doing { color: var(--s-work); border-color: #5c4a2a; }
+  .ti .by { display: block; font: 10.5px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ysum { display: grid; grid-template-columns: 1fr auto; gap: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
   .ysum h3 { margin: 0 0 6px; font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .ysum .nx { font: 12px var(--mono); padding: 2px 0; cursor: pointer; display: flex; gap: 8px; } .ysum .nx:hover { color: var(--accent); }
@@ -896,7 +897,7 @@ const tstate = { reviewing: new Map(), ri: new Set(), qa: {}, np: { p: '', t: ''
 function reloadTasks(force) {
   const sc = document.createElement('script');
   sc.src = 'tasks/tasks.js?' + Date.now();
-  sc.onload = () => {   // rebuild the board only when the data changed (tasks.js is reloaded every 8 s)
+  sc.onload = () => {   // rebuild the board only when the data changed (tasks.js is reloaded every 8–60 s)
     sc.remove();
     const sig = stableSig(window.TASKS);
     if (force || sig !== tstate.sig) { tstate.sig = sig; renderTasks(); }
@@ -972,7 +973,7 @@ function taskRow(t, R, opts = {}) {
   const rv = R[t.id], isOpen = tstate.open.has(t.id), done = t.state === 'done', active = t.state === 'open' || t.state === 'doing';
   const late = active && t.due && t.due < todayKey();
   let chip = '';
-  const ses = t.state === 'doing' && taskSession(t);
+  const ses = (t.state === 'doing' || done) && taskSession(t);   // a closed task keeps the session it was done in
   if (t.state === 'doing') chip += ses ? `<span class="tc doing" title="in session ${esc(ses.label)} (${esc(t.sid)})">doing · ${esc(ses.word)}</span>` : '<span class="tc doing">doing</span>';
   if (t.due && active) chip += `<span class="tc ${late ? 'late' : 'due'}" title="due ${t.due}">${dueLabel(t.due)}</span>`;
   if (active && t.review === 'skip' && !rv && !tstate.reviewing.has(t.id)) chip += '<span class="tc pending" title="marked: no Claude review">no review</span>';
@@ -988,6 +989,7 @@ function taskRow(t, R, opts = {}) {
     + (tstate.editing && tstate.editing.id === t.id
       ? `<form class="tedit"><input class="tediti" value="${esc(tstate.editing.v)}" title="Enter saves, Esc cancels" autocomplete="off"></form>`
       : `<span class="tx" data-act="expand" title="click for details · double-click to edit">${mdInline(t.text)}</span>`)
+    + (done && ses ? `<span class="by" title="done in session ${esc(ses.label)} (${esc(t.sid)})">by ${esc(ses.label)}</span>` : '')
     + '</span></div>';
   if (!isOpen) return h;
   const repo = repoKey(t.repo), projects = [...new Set(window.TASKS.tasks.map(x => x.project))];
@@ -1003,8 +1005,9 @@ function taskRow(t, R, opts = {}) {
       + `<pre>${esc(rv.proposal || '')}</pre>`
       + (rv.files && rv.files.length ? `<div class="fl">files: ${rv.files.map(esc).join(' · ')}</div>` : '')
       + (rv.needs_gpu ? `<div class="fl">needs a GPU: <code>ssh ${esc(rv.gpu_host || '')}</code></div>` : '');
-  } else h += rv && rv.error ? 'Review failed: ' + esc(rv.error) : t.review === 'skip' && !tstate.reviewing.has(t.id) ? 'No Claude review for this one (marked to skip).' : 'Claude is reviewing this task…';
-  h += `<div class="fl">${esc(t.project)}${repo ? ' · repo ' + esc(repo) : ''}${t.host ? ' on ' + esc(t.host) : ''}${t.added ? ' · added ' + t.added : ''}${t.since && t.state === 'doing' ? ' · doing since ' + t.since : ''}${ses ? ' in ' + esc(ses.label) + ' (' + esc(ses.word) + ', ' + esc(t.sid) + ')' : ''}${t.done ? ' · closed ' + t.done : ''}</div>`;
+  } else if (!done) h += rv && rv.error ? 'Review failed: ' + esc(rv.error) : t.review === 'skip' && !tstate.reviewing.has(t.id) ? 'No Claude review for this one (marked to skip).' : 'Claude is reviewing this task…';
+  h += `<div class="fl">${esc(t.project)}${repo ? ' · repo ' + esc(repo) : ''}${t.host ? ' on ' + esc(t.host) : ''}${t.added ? ' · added ' + t.added : ''}${t.since && t.state === 'doing' ? ' · doing since ' + t.since : ''}${ses && !done ? ' in ' + esc(ses.label) + ' (' + esc(ses.word) + ', ' + esc(t.sid) + ')' : ''}${t.done ? ' · closed ' + t.done : ''}${ses && done ? ' in ' + esc(ses.label) + ' (' + esc(t.sid) + ')' : ''}</div>`;
+  if (done) return h + '</div>';   // closed: nothing to act on (the checkbox reopens it)
   h += `<div class="btns">`
     + (active ? `<button class="small" data-act="${t.state === 'doing' ? 'pause' : 'start'}">${t.state === 'doing' ? 'Pause' : 'Start'}</button>` : '')
     + `<label class="fl">due <input type="date" data-act="due" value="${t.due || ''}"></label>`
@@ -1077,12 +1080,15 @@ const newProjForm = () => `<div class="tnp">new project<input id="npp" list="npr
   + `<input id="npt" value="${esc(tstate.np.t)}" placeholder="first task… (Enter adds; “! ” = high priority, “- ” = no review)" autocomplete="off"></div>`;
 function renderTasks() {
   if (tstate.drag) { tstate.dragPending = true; return; }   // redrawing mid-drag would drop the dragged card
-  // a refresh (every 8s) rebuilds the board: keep focus and the cursor in whichever text box had them
+  // a refresh (every 8–60 s) rebuilds the board: keep focus and the cursor in whichever text box had them
   const a = tstate.adding, el = document.activeElement;
   const sel = el && el.tagName === 'INPUT' && /^(text|search)$/.test(el.type) && document.getElementById('tgrid').contains(el)
     ? (el.id ? '#' + el.id : el.classList.contains('tnewi') ? '.tnewi' : el.classList.contains('tediti') ? '.tediti' : '') : '';
   const caret = sel ? [el.selectionStart, el.selectionEnd, el.selectionDirection] : null;
+  // the side column's sections (closed, …) scroll on their own: a rebuild would put them back at the top
+  const scrolls = [...document.querySelectorAll('#tgrid .ysec')].map(s => s.scrollTop);
   renderTasksInner();
+  document.querySelectorAll('#tgrid .ysec').forEach((s, i) => { if (scrolls[i]) s.scrollTop = scrolls[i]; });
   const e = tstate.editing;
   const i = sel ? document.querySelector('#tgrid ' + sel) : a && a.focus ? document.querySelector('#tgrid .tnewi') : e && e.focus && document.querySelector('#tgrid .tediti');
   if (i) { i.focus(); caret ? i.setSelectionRange(...caret) : i.setSelectionRange(i.value.length, i.value.length); }
@@ -1818,9 +1824,21 @@ if (location.hash === '#sessions') setTab('sessions');
 if (location.hash === '#tasks') setTab('tasks');
 if (location.hash === '#room') setTab('room');
 renderTasks();
-setInterval(() => { if (document.body.classList.contains('tab-tasks')) reloadTasks(); }, 8000);
+// tasks.js changes only when something runs collect: your actions here (cc-menubar calls tasksChanged), switching to
+// the tab, and background reviews. So 8 s while a review started here runs, 60 s otherwise. Nothing on the page needs
+// data while it's hidden: both polls pause then, and catch up as soon as it shows again.
+let tasksAt = 0;
+setInterval(() => {
+  if (document.hidden || !document.body.classList.contains('tab-tasks')) return;
+  if (tstate.reviewing.size || Date.now() - tasksAt >= 60e3) { tasksAt = Date.now(); reloadTasks(); }
+}, 8000);
 pollSessions();
-if (SERVED) setInterval(pollSessions, 5000);
+if (SERVED) setInterval(() => { if (!document.hidden) pollSessions(); }, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  pollSessions();
+  if (document.body.classList.contains('tab-tasks')) { tasksAt = Date.now(); reloadTasks(); }
+});
 if (!SERVED && (local.config || local.layout)) status('Showing edits saved in this browser. Run serve.py to write them to disk.', true);
 </script>
 </body>

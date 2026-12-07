@@ -233,7 +233,8 @@ def set_state(t, state):
     if state != t["state"]:
         t["done"] = today() if state in ("done", "dropped") else ""
         t["since"] = today() if state == "doing" else ""
-        t["sid"] = ""
+        if not (t["state"] == "doing" and state == "done"):   # done keeps the session it was doing in: who did it
+            t["sid"] = ""
     t["state"] = state
 
 
