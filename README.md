@@ -17,6 +17,8 @@ A map of the git repos under `~/workspace`, plus the Claude Code sessions runnin
   and any you hide with × until a newer message comes (never one with unread messages); **show N older or hidden**
   at its foot brings them back, dimmed, with ↺ to unhide. Only the board hides them: the messages stay on the server.
   The tab's badge counts links and messages waiting for you.
+- **Insights tab:** rules learned from your own turns in every host's transcripts, and one global CLAUDE.md for all
+  hosts. See [Insights tab](#insights-tab).
 
 ## Run
 
@@ -102,6 +104,32 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   line to that repo's `CLAUDE.md`: `Keep TODO.md in the format `room todo format` prints; pick and close items with `room todo`.`
 
     python3 tasks/tasks.py add|set|edit|review|send|collect …   (the tab drives these too)
+
+## Insights tab
+
+`insights/insights.py` (the tab drives it; `python3 insights/insights.py` prints its commands).
+
+- **▶ Run analysis** reads your turns from `~/.claude/projects` on every host in cc-menubar's config
+  (`insights/extract.py` is sent over SSH and run there: nothing to install). It skips subagents, `claude -p`
+  sessions (reviews, watchers, its own calls) and prompts from your automation, and masks keys and passwords before
+  anything leaves a host. Sessions moved between hosts are counted once. Only new turns are classified
+  (`claude -p`, sonnet, 50 per call): go-ahead, decision, correction, checked output, outside info, question,
+  follow-up, new task. A full first run cost $5.95 for 1,719 turns; later runs read only new turns.
+- **Rule cards.** A second call reads the candidate rules with their evidence, the current rule files and your past
+  decisions, and suggests at most 15 cards: **add** (needs turns from 2+ sessions, not already said, put in the
+  narrowest file: a repo's `CLAUDE.md`, one host's, or global only when it spans repos), **update** (a line you
+  corrected Claude for following, or two that overlap) and **remove** (what a line names is gone, a TEMP line whose
+  reason passed, or a learned rule no session touched in 45 days). Each card shows your turns, the file's size before
+  and after (warns past 4 KB global, 8 KB repo). **Apply…** shows the diff first; **Edit** changes the wording;
+  **Deny** never suggests it again; **Keep as is** asks again only on new evidence or after 60 days. Added rules go
+  under `## Learned rules`. A repo's file is written on its host and left uncommitted there.
+- **One global CLAUDE.md.** The master copy is a private git repo, `~/.config/switchboard/claude-global`
+  (`CLAUDE.md` shared by every host, `hosts/<NAME>.md` pushed as that host's `~/.claude/CLAUDE.host.md` and imported
+  with `@~/.claude/CLAUDE.host.md`). Every apply, deny and sync is a commit there. The sync panel shows each host as
+  in sync, behind, missing, edited on host or both changed (it remembers what it last pushed to each). Applying a
+  global or host rule pushes to every host that has no edits of its own; a host edited there offers Diff, Pull (take
+  its copy) or Push anyway (a `.bak-<time>` copy stays on the host).
+- Transcript extracts, labels and cards are in `insights/data/` (gitignored: they quote your sessions).
 
 ## Room: sessions messaging each other across hosts
 

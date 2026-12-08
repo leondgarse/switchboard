@@ -10,6 +10,8 @@ POST /api/config  {exclude: [...], center: "..."} -> merged into config.json
 POST /api/labels  {"source>target": "short label", ...} -> merged into labels.json
 POST /api/relayout                    -> recompute the layered layout from scratch
 POST /api/move    {sessionId, from, to, force?} -> copy a session's transcript to another host (move_session.py)
+GET  /api/insights                    -> the Insights tab's state (insights/insights.py state)
+POST /api/insights {args: [...]}      -> insights.py run|sync|preview|apply|deny|keep
 Each save re-renders graph.js and the vault (no rescan).
 """
 import json, os, subprocess, sys, threading, time, urllib.parse, urllib.request
@@ -21,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8767
 PUBLIC = {"/": "index.html", "/index.html": "index.html", "/graph.js": "graph.js", "/tasks/tasks.js": "tasks/tasks.js"}
 TASK_CMDS = {"add", "set", "edit", "review", "collect", "send"}
+INSIGHT_CMDS = {"run", "sync", "preview", "apply", "deny", "keep"}
 SNAPSHOT = Path.home() / ".cache" / "cc-menubar" / "sessions.json"
 STALE_AFTER = 15          # seconds; the menu bar app rewrites the snapshot every poll (~5 s)
 _refreshing = threading.Lock()
@@ -76,6 +79,9 @@ def room_state():
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/insights":   # the Insights tab: stats, rule cards, sync state (no SSH, no model calls)
+            r = subprocess.run([sys.executable, str(HERE / "insights" / "insights.py"), "state"], capture_output=True, text=True, timeout=60)
+            return self.json_reply(r.stdout.encode() if r.returncode == 0 else json.dumps({"error": r.stderr.strip()[-300:]}).encode())
         if path in ("/api/sessions", "/api/room"):
             body = json.dumps(sessions_payload() if path == "/api/sessions" else room_state()).encode()
             self.send_response(200)
@@ -111,6 +117,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(out)))
             self.end_headers()
             return self.wfile.write(out)
+        if self.path == "/api/insights":   # {args: [...]}: run, sync, preview, apply, deny, keep
+            try:
+                args = [str(x) for x in json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))).get("args", [])]
+            except Exception:
+                return self.send_error(400)
+            if not args or args[0] not in INSIGHT_CMDS:
+                return self.send_error(400, "unknown insights command")
+            r = subprocess.run([sys.executable, str(HERE / "insights" / "insights.py")] + args, capture_output=True, text=True, timeout=300)
+            try:
+                res = json.loads(r.stdout) if r.returncode == 0 else None
+            except ValueError:
+                res = r.stdout.strip()   # sync diff prints plain text
+            err = "" if r.returncode == 0 else ((r.stderr.strip().splitlines() or ["failed"])[-1])[-300:]
+            return self.json_reply(json.dumps({"ok": r.returncode == 0, "out": res, "error": err}).encode())
         if self.path in ("/api/tasks", "/api/open", "/api/move"):
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -161,6 +181,13 @@ class Handler(SimpleHTTPRequestHandler):
         subprocess.run([sys.executable, str(HERE / "scan.py"), "--render-only"], check=False)
         self.send_response(204)
         self.end_headers()
+
+    def json_reply(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        return self.wfile.write(body)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")

@@ -10,3 +10,5 @@ dist/
 # personal: your task list and its reviews, written by the Tasks tab
 tasks/tasks.md
 tasks/reviews.json
+# personal: transcript extracts, labels and rule cards, written by the Insights tab
+insights/data/

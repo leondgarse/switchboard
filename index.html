@@ -304,16 +304,57 @@
   #sessions .empty { color: var(--muted); font: 12px var(--mono); padding: 30px 0; }
   #stoast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line);
     border-radius: 6px; padding: 6px 12px; font: 12px var(--mono); display: none; }
+
+  /* insights */
+  body.tab-insights #map, body.tab-insights #controls, body.tab-insights #panel, body.tab-insights #hint, body.tab-insights #sideShow { display: none !important; }
+  body:not(.tab-insights) #insights { display: none; }
+  #insights { position: absolute; inset: 0; overflow: auto; padding: 64px 28px 40px; }
+  #insights .ihead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; font: 12px var(--mono); color: var(--muted); }
+  #insights .ihead h2 { margin: 0; font: 600 14px var(--mono); color: var(--text); }
+  #insights .ihead .err { color: var(--danger); }
+  #insights .icols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { #insights .icols { grid-template-columns: 1fr; } }
+  #insights h3 { font: 600 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; display: flex; gap: 8px; align-items: center; }
+  #insights .empty { color: var(--muted); font: 12px var(--mono); padding: 14px 0; line-height: 1.6; }
+  .ibox { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font: 12px var(--mono); }
+  .rcard { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--a-hot); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; font: 12px var(--mono); }
+  .rcard.update { border-left-color: var(--a-warm); } .rcard.remove { border-left-color: var(--danger); }
+  .rcard .rh { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+  .rcard .act { font: 700 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--a-hot); }
+  .rcard.update .act { color: var(--a-warm); } .rcard.remove .act { color: var(--danger); }
+  .rcard .tg { color: #7fd8d0; } .rcard .sz { margin-left: auto; color: var(--muted); font-size: 11px; } .rcard .sz.warn { color: var(--a-warm); }
+  .rcard .old { color: #f6b4b4; text-decoration: line-through; opacity: .8; white-space: pre-wrap; margin: 4px 0; }
+  .rcard .new { color: var(--text); white-space: pre-wrap; margin: 4px 0; font-size: 12.5px; line-height: 1.5; }
+  .rcard textarea { width: 100%; min-height: 54px; background: var(--bg); color: var(--text); border: 1px solid var(--accent); border-radius: 5px; padding: 6px 8px; font: 12px var(--mono); }
+  .rcard .why { color: var(--muted); margin: 6px 0; line-height: 1.5; }
+  .rcard .btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .rcard .ev { color: var(--muted); cursor: pointer; font-size: 11px; } .rcard .ev:hover { color: var(--accent); }
+  .rcard .quotes { margin-top: 6px; border-top: 1px solid #2a2c33; }
+  .rcard .q { padding: 6px 0; border-bottom: 1px solid #2a2c33; line-height: 1.5; }
+  .rcard .q .qm { color: var(--muted); font-size: 10.5px; } .rcard .q .qb { color: var(--muted); font-size: 11px; opacity: .8; white-space: pre-wrap; }
+  .rcard .q .qt { white-space: pre-wrap; }
+  pre.idiff { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 8px; font: 11.5px/1.45 var(--mono); overflow: auto; max-height: 320px; margin: 8px 0 0; white-space: pre-wrap; }
+  pre.idiff .a { color: var(--a-hot); } pre.idiff .d { color: var(--danger); } pre.idiff .h { color: var(--muted); }
+  .srow { display: flex; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid #2a2c33; }
+  .srow:first-of-type { border-top: 0; }
+  .srow .hn { font-weight: 600; width: 52px; } .srow .st { flex: 1; white-space: nowrap; } .srow .st.ok { color: var(--a-hot); } .srow .st.bad { color: var(--a-warm); } .srow .st.down { color: var(--danger); }
+  .srow .ks { color: var(--muted); font-size: 11px; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+  .bar .bl { width: 110px; color: var(--muted); } .bar .bt { flex: 1; height: 8px; background: #2a2c33; border-radius: 3px; overflow: hidden; }
+  .bar .bt i { display: block; height: 100%; background: var(--accent); } .bar .bn { width: 70px; text-align: right; color: var(--muted); font-size: 11px; }
+  .bar.you .bt i { background: var(--a-warm); }
+  .kv { display: flex; justify-content: space-between; padding: 2px 0; color: var(--muted); } .kv b { color: var(--text); font-weight: 500; }
 </style>
 </head>
 <body>
-<nav id="tabs"><button data-tab="arch" class="on">Architecture</button><button data-tab="sessions">Sessions<span class="badge" id="liveCount"></span></button><button data-tab="room">Room<span class="badge" id="roomCount"></span></button><button data-tab="tasks">Tasks<span class="badge" id="taskCount"></span></button></nav>
+<nav id="tabs"><button data-tab="arch" class="on">Architecture</button><button data-tab="sessions">Sessions<span class="badge" id="liveCount"></span></button><button data-tab="room">Room<span class="badge" id="roomCount"></span></button><button data-tab="tasks">Tasks<span class="badge" id="taskCount"></span></button><button data-tab="insights">Insights<span class="badge" id="insCount"></span></button></nav>
 <div id="tasks"><div class="thead"><h2>tasks</h2><span id="tmeta"></span></div>
   <div id="tgrid"></div><div id="ttoast"></div></div>
 <div id="sessions"><div class="shead"><h2>live sessions</h2><span id="smeta"></span><span class="hosts" id="shosts"></span>
   <span class="slegend"><span style="border-color:#7fd8d0"></span>room link<span style="border-color:var(--e-mentions);border-top-style:dashed"></span>related on the repo map (could talk)<span class="outl" style="border:0;width:auto">⇢ outside link</span></span></div>
   <div id="sgrid"></div><div id="stoast"></div></div>
 <div id="room"><div id="sroom"></div></div>
+<div id="insights"><div class="ihead"><h2>insights</h2><span id="imeta"></span></div><div id="ibody"></div></div>
 <svg id="map" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#2a2c33"/></pattern>
@@ -1734,10 +1775,12 @@ function setTab(t) {
   document.body.classList.toggle('tab-sessions', t === 'sessions');
   document.body.classList.toggle('tab-tasks', t === 'tasks');
   document.body.classList.toggle('tab-room', t === 'room');
+  document.body.classList.toggle('tab-insights', t === 'insights');
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   if (t === 'sessions') renderSessions();
   if (t === 'room') renderRoom();   // a hidden thread can't scroll to its end: do it now it shows
   if (t === 'tasks') { renderTasks(); taskAction(['collect']); }
+  if (t === 'insights') loadInsights();
   history.replaceState(null, '', t === 'arch' ? '#' : '#' + t);
 }
 document.getElementById('tabs').addEventListener('click', ev => { const t = ev.target.closest('button')?.dataset.tab; if (t) setTab(t); });
@@ -1827,6 +1870,7 @@ fit();
 if (location.hash === '#sessions') setTab('sessions');
 if (location.hash === '#tasks') setTab('tasks');
 if (location.hash === '#room') setTab('room');
+if (location.hash === '#insights') setTab('insights');
 renderTasks();
 // tasks.js changes only when something runs collect: your actions here (cc-menubar calls tasksChanged), switching to
 // the tab, and background reviews. So 8 s while a review started here runs, 60 s otherwise. Nothing on the page needs
@@ -1844,6 +1888,171 @@ document.addEventListener('visibilitychange', () => {
   if (document.body.classList.contains('tab-tasks')) { tasksAt = Date.now(); reloadTasks(); }
 });
 if (!SERVED && (local.config || local.layout)) status('Showing edits saved in this browser. Run serve.py to write them to disk.', true);
+
+// ---------- Insights tab: rules learned from your turns in every host's transcripts (insights/insights.py) ----------
+let INS = null, insPoll = null;
+const insUI = { open: new Set(), edit: {}, diff: {}, sdiff: {}, busy: '' };
+const CAT_NAMES = { go_ahead: 'go ahead', decision: 'decision', correction: 'correction', verify_report: 'checked output', external_info: 'outside info',
+  question: 'question', followup: 'follow-up', new_task: 'new task', interrupt: 'interrupt', other: 'other' };
+const ago = ts => { if (!ts) return 'never'; const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+const kb = n => (n / 1000).toFixed(1) + ' KB';
+const tgtName = t => t === 'global' ? 'global ~/.claude/CLAUDE.md' : t.startsWith('host:') ? t.slice(5) + ' only (CLAUDE.host.md)'
+  : t.replace(/^repo:(.+)@(.+)$/, (_, r, h) => `${r}/CLAUDE.md @ ${h}`);
+
+async function loadInsights() {
+  const body = document.getElementById('ibody');
+  if (EMBED || !SERVED) {
+    body.innerHTML = '<div class="empty">The Insights tab needs the local server: run <code>python3 serve.py</code> and open http://127.0.0.1:8767/#insights</div>';
+    return;
+  }
+  try { INS = await (await fetch('/api/insights')).json(); } catch (e) { INS = { error: String(e) }; }
+  renderInsights();
+  clearTimeout(insPoll);
+  if (INS?.run?.state === 'running' && document.body.classList.contains('tab-insights')) insPoll = setTimeout(loadInsights, 3000);
+}
+
+async function insAction(args, label) {
+  insUI.busy = label || args[0]; renderInsights();
+  let r;
+  try { r = await (await fetch('/api/insights', { method: 'POST', body: JSON.stringify({ args }) })).json(); }
+  catch (e) { r = { ok: false, error: String(e) }; }
+  insUI.busy = '';
+  if (!r.ok) toastIns((label || args[0]) + ' failed: ' + (r.error || 'unknown error'), true);
+  return r;
+}
+function toastIns(msg, bad) {
+  const m = document.getElementById('imeta'); const old = m.dataset.msg;
+  m.dataset.msg = msg; renderInsights(); m.querySelector('.msg')?.classList.toggle('err', !!bad);
+  setTimeout(() => { if (m.dataset.msg === msg) { delete m.dataset.msg; renderInsights(); } }, 7000);
+}
+
+function diffHtml(d) {
+  return '<pre class="idiff">' + esc(d || '(no change)').split('\n').map(l => l.startsWith('+') && !l.startsWith('+++') ? `<span class="a">${l}</span>`
+    : l.startsWith('-') && !l.startsWith('---') ? `<span class="d">${l}</span>` : l.startsWith('@@') || l.startsWith('---') || l.startsWith('+++') ? `<span class="h">${l}</span>` : l).join('\n') + '</pre>';
+}
+
+function renderInsights() {
+  const meta = document.getElementById('imeta'), body = document.getElementById('ibody'), badge = document.getElementById('insCount');
+  if (!INS) return;
+  if (INS.error) { body.innerHTML = `<div class="empty">Couldn't read the insights state: ${esc(INS.error)}</div>`; return; }
+  const run = INS.run || {}, st = INS.stats || {}, cards = INS.cards || [];
+  badge.textContent = cards.length || '';
+  const running = run.state === 'running';
+  meta.innerHTML = (running ? `<span>running: ${esc(run.step || '…')}</span>`
+      : `<span>last run ${ago(run.finished)}${run.cost != null ? ` · $${run.cost} (all runs $${run.total_cost ?? run.cost})` : ''}${run.new_events != null ? ` · ${run.new_events} new turns` : ''}</span>`)
+    + (run.state === 'error' ? ` <span class="err">failed: ${esc(run.error)}</span>` : '')
+    + (Object.keys(run.host_errors || {}).length ? ` <span class="err">not read: ${esc(Object.entries(run.host_errors).map(([h, e]) => h + ' (' + e + ')').join(', '))}</span>` : '')
+    + ` <button class="small" data-irun ${running || insUI.busy ? 'disabled' : ''} title="read new turns on every host, classify them with claude -p (sonnet), check the existing rules and suggest cards">▶ Run analysis</button>`
+    + (insUI.busy ? ` <span>${esc(insUI.busy)}…</span>` : '')
+    + (meta.dataset.msg ? ` <span class="msg">${esc(meta.dataset.msg)}</span>` : '');
+
+  const cardHtml = c => {
+    const editing = c.id in insUI.edit, open = insUI.open.has(c.id);
+    const text = editing ? `<textarea data-itext="${c.id}">${esc(insUI.edit[c.id])}</textarea>` : (c.text ? `<div class="new">${mdCode(c.text)}</div>` : '');
+    return `<div class="rcard ${c.action}" data-card="${c.id}">
+      <div class="rh"><span class="act">${c.action}</span><span class="tg">${esc(tgtName(c.target))}</span>
+        <span class="sz ${c.warn ? 'warn' : ''}" title="file size before → after; over ${kb(c.limit)} is a lot for a file every session reads">${kb(c.size_before)} → ${kb(c.size_after)}${c.warn ? ' ⚠' : ''}</span></div>
+      ${c.old_text ? `<div class="old">${esc(c.old_text)}</div>` : ''}${text}
+      ${c.reason ? `<div class="why">${mdCode(c.reason)}</div>` : ''}
+      ${c.quotes.length ? `<span class="ev" data-iev="${c.id}">${open ? '▾' : '▸'} ${c.quotes.length} of your turns</span>` : ''}
+      ${open ? `<div class="quotes">${c.quotes.map(q => `<div class="q"><div class="qm">${esc(q.ts)} · ${esc(q.host)} · ${esc(q.cwd)}</div>`
+          + (q.before ? `<div class="qb">Claude: …${esc(q.before)}</div>` : '') + `<div class="qt">You: ${esc(q.text)}</div></div>`).join('')}</div>` : ''}
+      ${insUI.diff[c.id] ? diffHtml(insUI.diff[c.id]) : ''}
+      <div class="btns">${insUI.diff[c.id]
+        ? `<button class="small" data-iconfirm="${c.id}">✓ Confirm: write it</button><button class="small" data-icancel="${c.id}">Cancel</button>`
+        : `<button class="small" data-iapply="${c.id}" title="shows the diff first">Apply…</button>`
+          + (c.action !== 'remove' ? `<button class="small" data-iedit="${c.id}">${editing ? 'Stop editing' : 'Edit'}</button>` : '')
+          + `<button class="small" data-ideny="${c.id}" title="never suggest it again">Deny</button>`
+          + (c.action !== 'add' ? `<button class="small" data-ikeep="${c.id}" title="the existing line stays; asked again only on new evidence or in 60 days">Keep as is</button>` : '')}</div>
+    </div>`;
+  };
+
+  const sync = INS.sync || {}, sh = sync.hosts || [];
+  const stCls = s => s === 'in sync' ? 'ok' : s === 'unreachable' ? 'down' : 'bad';
+  const syncHtml = `<div class="ibox"><h3>global CLAUDE.md on each host <button class="small" data-isync="status" style="margin-left:auto">↻ Check</button></h3>
+    ${sh.length ? sh.map(x => `<div class="srow"><span class="hn">${esc(x.host)}</span><span class="st ${stCls(x.state)}" title="${esc(x.error || '')}">${esc(x.state)}</span>`
+        + `<span class="ks">${x.size != null && x.state !== 'unreachable' ? kb(x.size) : ''}</span>`
+        + (['behind', 'missing', 'unknown'].includes(x.state) ? `<button class="small" data-ipush="${esc(x.host)}">Push</button>` : '')
+        + (['edited on host', 'both changed', 'unknown'].includes(x.state) ? `<button class="small" data-isdiff="${esc(x.host)}">Diff</button><button class="small" data-ipull="${esc(x.host)}" title="take this host's copy into the master copy">Pull</button>` : '')
+        + (['edited on host', 'both changed'].includes(x.state) ? `<button class="small" data-iforce="${esc(x.host)}" title="overwrite the host's edits (a backup is kept there)">Push anyway</button>` : '')
+        + `</div>` + (insUI.sdiff[x.host] ? diffHtml(insUI.sdiff[x.host]) : '')).join('')
+      : '<div class="empty">Not checked yet.</div>'}
+    <div class="kv" style="margin-top:6px"><span>checked ${ago(sync.ts)} · master ${esc(INS.master?.path || '')}</span><b>${kb(INS.master?.size || 0)}</b></div>
+    ${Object.entries(INS.master?.hosts || {}).map(([h, n]) => `<div class="kv"><span>${esc(h)} only</span><b>${kb(n)}</b></div>`).join('')}
+    ${(INS.master?.log || []).length ? `<details style="margin-top:6px"><summary class="ks" style="cursor:pointer">history</summary>${INS.master.log.map(l => `<div class="ks">${esc(l)}</div>`).join('')}</details>` : ''}</div>`;
+
+  const tot = st.totals || {}, cats = Object.entries(st.cats || {}).sort((a, b) => b[1] - a[1]), n = st.labeled || 0;
+  const pred = st.pred || {};
+  const statsHtml = n ? `<div class="ibox"><h3>your turns (${n})</h3>
+      ${cats.map(([k, v]) => `<div class="bar ${['go_ahead', 'external_info'].includes(k) ? 'you' : ''}"><span class="bl">${esc(CAT_NAMES[k] || k)}</span><span class="bt"><i style="width:${(100 * v / n).toFixed(1)}%"></i></span><span class="bn">${v} · ${Math.round(100 * v / n)}%</span></div>`).join('')}
+      <div class="kv" style="margin-top:8px"><span>a proxy of you could write it: high / med / low</span><b>${Math.round(100 * (pred.high || 0) / n)} / ${Math.round(100 * (pred.med || 0) / n)} / ${Math.round(100 * (pred.low || 0) / n)}%</b></div>
+      <div class="kv"><span>"go" right after "Should I …?"</span><b>${st.go_after_offer || 0}</b></div>
+      <div class="kv"><span>tool calls</span><b>${(tot.tools || 0).toLocaleString()}</b></div>
+      <div class="kv"><span>rejected by you</span><b>${tot.user_rejects || 0}</b></div>
+      <div class="kv"><span>refused by auto mode</span><b>${tot.auto_denials || 0}</b></div>
+      <div class="kv"><span>prompts from your automation (not counted)</span><b>${tot.automated || 0}</b></div>
+      ${Object.entries(st.per_host || {}).map(([h, x]) => `<div class="kv"><span>${esc(h)}: ${x.sessions} sessions</span><b>${x.prompts || 0} prompts</b></div>`).join('')}
+      <details style="margin-top:6px"><summary class="ks" style="cursor:pointer">by repo</summary>${Object.entries(st.by_repo || {}).map(([r, c]) => {
+        const t = Object.values(c).reduce((a, b) => a + b, 0);
+        return `<div class="kv"><span>${esc(r)}</span><b>${t} · ${c.correction || 0} corrections</b></div>`; }).join('')}</details></div>` : '';
+  const checksHtml = (INS.checks || []).length ? `<div class="ibox"><h3 title="given to Claude as hints when it suggests updates and removals; a repo's file may name paths that exist only on another host">names in rules not found (${INS.checks.length})</h3>${INS.checks.map(x => `<div class="ks" style="padding:2px 0">${esc(x)}</div>`).join('')}</div>` : '';
+
+  const decided = INS.decided || {};
+  body.innerHTML = `<div class="icols"><div>
+      <h3>suggested rules (${cards.length})${Object.keys(decided).length ? ` <span style="text-transform:none;letter-spacing:0;font-weight:400">· applied ${decided.applied || 0}, denied ${decided.denied || 0}, kept ${decided.kept || 0}</span>` : ''}</h3>
+      ${cards.length ? cards.map(cardHtml).join('') : `<div class="empty">${run.finished ? 'Nothing to suggest: no correction came up often enough, in two separate sessions, that your rule files don\'t already cover.' : 'Run the analysis to read your turns on every host and suggest rules.'}</div>`}
+    </div><div>${syncHtml}${statsHtml}${checksHtml}</div></div>`;
+}
+
+document.getElementById('insights').addEventListener('input', ev => {
+  const t = ev.target.closest('[data-itext]'); if (t) insUI.edit[t.dataset.itext] = t.value;
+});
+document.getElementById('insights').addEventListener('click', async ev => {
+  const d = k => ev.target.closest(`[data-${k}]`)?.dataset[k.replace(/-(.)/g, (_, c) => c.toUpperCase())];
+  let id;
+  if (ev.target.closest('[data-irun]')) {
+    const r = await insAction(['run', '--bg'], 'starting the analysis');
+    if (r.ok) toastIns('Analysis started: it reads every host, then asks Claude (it classifies only turns it has not seen before).');
+    return loadInsights();
+  }
+  if ((id = d('iev'))) { insUI.open.has(id) ? insUI.open.delete(id) : insUI.open.add(id); return renderInsights(); }
+  if ((id = d('iedit'))) {
+    if (id in insUI.edit) delete insUI.edit[id]; else insUI.edit[id] = INS.cards.find(c => c.id === id)?.text || '';
+    delete insUI.diff[id]; return renderInsights();
+  }
+  const textArgs = id => id in insUI.edit ? ['--text', insUI.edit[id]] : [];
+  if ((id = d('iapply'))) {
+    const r = await insAction(['preview', id, ...textArgs(id)], 'preparing the diff');
+    if (r.ok) insUI.diff[id] = r.out.diff || '(no change)';
+    return renderInsights();
+  }
+  if ((id = d('icancel'))) { delete insUI.diff[id]; return renderInsights(); }
+  if ((id = d('iconfirm'))) {
+    const r = await insAction(['apply', id, ...textArgs(id)], 'writing the rule');
+    delete insUI.diff[id]; delete insUI.edit[id];
+    if (r.ok) toastIns('Written to ' + tgtName(r.out.file) + (r.out.pushed?.length ? ', pushed to ' + r.out.pushed.join(', ') : '')
+      + (r.out.skipped?.length ? '; not pushed: ' + r.out.skipped.join(', ') : '') + (r.out.note ? ' (' + r.out.note + ')' : ''));
+    return loadInsights();
+  }
+  if ((id = d('ideny'))) { await insAction(['deny', id], 'denying'); return loadInsights(); }
+  if ((id = d('ikeep'))) { await insAction(['keep', id], 'keeping'); return loadInsights(); }
+  if (d('isync')) { await insAction(['sync', 'status'], 'checking each host'); return loadInsights(); }
+  if ((id = d('ipush'))) { const r = await insAction(['sync', 'push', id], 'pushing to ' + id); if (r.ok) toastIns('Pushed to ' + (r.out.pushed.join(', ') || 'nobody')); return loadInsights(); }
+  if ((id = d('iforce'))) {
+    if (!confirm(`Overwrite ${id}'s ~/.claude/CLAUDE.md with the master copy? Its edits are kept there as a .bak file. Pull takes them instead.`)) return;
+    await insAction(['sync', 'push', id, '--force'], 'pushing to ' + id); return loadInsights();
+  }
+  if ((id = d('ipull'))) {
+    if (!confirm(`Take ${id}'s copy as the new master copy? Every other host then shows "behind" until you push.`)) return;
+    await insAction(['sync', 'pull', id], 'pulling from ' + id); return loadInsights();
+  }
+  if ((id = d('isdiff'))) {
+    if (insUI.sdiff[id]) { delete insUI.sdiff[id]; return renderInsights(); }
+    const r = await insAction(['sync', 'diff', id], 'comparing ' + id);
+    if (r.ok) insUI.sdiff[id] = r.out; return renderInsights();
+  }
+});
+if (SERVED && !EMBED) fetch('/api/insights').then(r => r.json()).then(x => { INS = x; document.getElementById('insCount').textContent = (x.cards || []).length || ''; }).catch(() => {});
 </script>
 </body>
 </html>

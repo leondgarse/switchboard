@@ -18,6 +18,10 @@ README.md describes all three; read its Room section before changing `room/`.
 - **Testing `tasks.py`:** reviews call `claude -p` and cost $0.15–0.30 each; dry-run `review_one(t)` without saving
   when you only need to see the output. Test starting sessions with the `SB_CLAUDE` (a fake claude) and `SB_TMUX`
   (e.g. `tmux -L sbtest`) overrides, never in the real `agent-rc` tmux session.
+- **Testing `insights/`:** point it at scratch state, never the real master copy or hosts: `SB_INSIGHTS_MASTER`,
+  `SB_INSIGHTS_DATA`, `SB_INSIGHTS_HOSTS` (a cc-menubar-style config listing only `Local`), `HOME` (where a Local push
+  writes) and `SB_CLAUDE` (a fake claude). A real `run` costs money; `apply` and `sync push` write `~/.claude/CLAUDE.md`
+  on real hosts. `insights/data/` quotes the owner's sessions: never commit it.
 
 ## room/
 
