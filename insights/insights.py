@@ -29,7 +29,8 @@ DATA = Path(os.environ.get("SB_INSIGHTS_DATA", HERE / "data"))
 MASTER = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_MASTER", "~/.config/switchboard/claude-global")))
 HOSTS_CONFIG = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_HOSTS", "~/.config/cc-menubar/config.json")))
 WORKDIR = Path(os.path.expanduser("~/.cache/switchboard/insights"))   # claude -p runs here: no repo CLAUDE.md
-CLAUDE = os.environ.get("SB_CLAUDE", "claude")
+CLAUDE = os.environ.get("SB_CLAUDE") or next((c for c in (os.path.expanduser("~/.local/bin/claude"), "/opt/homebrew/bin/claude",
+                                                         "/usr/local/bin/claude") if os.path.exists(c)), "claude")   # apps get a short PATH
 MODEL = os.environ.get("SB_INSIGHTS_MODEL", "sonnet")
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 IMPORT_LINE = "@~/.claude/CLAUDE.host.md"

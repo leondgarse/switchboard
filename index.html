@@ -1899,13 +1899,22 @@ const kb = n => (n / 1000).toFixed(1) + ' KB';
 const tgtName = t => t === 'global' ? 'global ~/.claude/CLAUDE.md' : t.startsWith('host:') ? t.slice(5) + ' only (CLAUDE.host.md)'
   : t.replace(/^repo:(.+)@(.+)$/, (_, r, h) => `${r}/CLAUDE.md @ ${h}`);
 
+// one way to call insights.py: serve.py over HTTP, or cc-menubar's bridge (it answers through window.insightsResult)
+const insPending = {}; let insSeq = 0;
+window.insightsResult = r => { const f = insPending[r.id]; if (f) { delete insPending[r.id]; f(r); } return true; };
+function insCall(args) {
+  if (EMBED) return new Promise(res => { const id = ++insSeq; insPending[id] = res; BRIDGE.postMessage({ action: 'insights', id, args }); });
+  if (args[0] === 'state') return fetch('/api/insights').then(r => r.json()).then(out => ({ ok: !out.error, out, error: out.error }));
+  return fetch('/api/insights', { method: 'POST', body: JSON.stringify({ args }) }).then(r => r.json());
+}
+
 async function loadInsights() {
   const body = document.getElementById('ibody');
-  if (EMBED || !SERVED) {
-    body.innerHTML = '<div class="empty">The Insights tab needs the local server: run <code>python3 serve.py</code> and open http://127.0.0.1:8767/#insights</div>';
+  if (!SERVED) {
+    body.innerHTML = '<div class="empty">The Insights tab needs the local server (<code>python3 serve.py</code>, then http://127.0.0.1:8767/#insights) or the cc-menubar app.</div>';
     return;
   }
-  try { INS = await (await fetch('/api/insights')).json(); } catch (e) { INS = { error: String(e) }; }
+  try { const r = await insCall(['state']); INS = r.ok ? r.out : { error: r.error || 'no state' }; } catch (e) { INS = { error: String(e) }; }
   renderInsights();
   clearTimeout(insPoll);
   if (INS?.run?.state === 'running' && document.body.classList.contains('tab-insights')) insPoll = setTimeout(loadInsights, 3000);
@@ -1914,7 +1923,7 @@ async function loadInsights() {
 async function insAction(args, label) {
   insUI.busy = label || args[0]; renderInsights();
   let r;
-  try { r = await (await fetch('/api/insights', { method: 'POST', body: JSON.stringify({ args }) })).json(); }
+  try { r = await insCall(args); }
   catch (e) { r = { ok: false, error: String(e) }; }
   insUI.busy = '';
   if (!r.ok) toastIns((label || args[0]) + ' failed: ' + (r.error || 'unknown error'), true);
@@ -2052,7 +2061,7 @@ document.getElementById('insights').addEventListener('click', async ev => {
     if (r.ok) insUI.sdiff[id] = r.out; return renderInsights();
   }
 });
-if (SERVED && !EMBED) fetch('/api/insights').then(r => r.json()).then(x => { INS = x; document.getElementById('insCount').textContent = (x.cards || []).length || ''; }).catch(() => {});
+if (SERVED) insCall(['state']).then(r => { if (r.ok) { INS = r.out; document.getElementById('insCount').textContent = (r.out.cards || []).length || ''; } }).catch(() => {});
 </script>
 </body>
 </html>

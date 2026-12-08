@@ -17,7 +17,7 @@ A map of the git repos under `~/workspace`, plus the Claude Code sessions runnin
   and any you hide with × until a newer message comes (never one with unread messages); **show N older or hidden**
   at its foot brings them back, dimmed, with ↺ to unhide. Only the board hides them: the messages stay on the server.
   The tab's badge counts links and messages waiting for you.
-- **Insights tab:** rules learned from your own turns in every host's transcripts, and one global CLAUDE.md for all
+- **Insights tab** (in the browser or the cc-menubar app): rules learned from your own turns in every host's transcripts, and one global CLAUDE.md for all
   hosts. See [Insights tab](#insights-tab).
 
 ## Run
