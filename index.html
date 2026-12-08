@@ -780,11 +780,15 @@ function roomConvs(room) {
       add('dm:' + ab.join(' '), () => ({ kind: 'dm', name: ab.map(pname).join(' ⇄ '), sub: 'direct messages', right: ab[0], who: ab }), m);
     }
   }
-  const unread = new Set(Object.values(room.pending || {}).flat());
+  // unread: still waiting for a recipient that can read it (you, or a session that hasn't exited). Mail left for an
+  // exited session waits until it is resumed (same id; its SessionStart hook delivers it): marked so, not counted
+  const exited = new Set(room.sessions.filter(s => s.state === 'exited').map(s => s.id));
+  const unread = new Set(Object.entries(room.pending || {}).filter(([k]) => !exited.has(k)).flatMap(([, v]) => v));
+  const lost = new Set(Object.entries(room.pending || {}).filter(([k]) => exited.has(k)).flatMap(([, v]) => v));
   return [...convs.values()].map(c => {
     c.msgs.sort((a, b) => a.ts - b.ts);
     c.last = c.msgs[c.msgs.length - 1]; c.unread = c.msgs.filter(m => unread.has(m.id)).length;
-    c.right = c.right || 'you'; c.pk = pk; c.unreadIds = unread;
+    c.right = c.right || 'you'; c.pk = pk; c.unreadIds = unread; c.lostIds = lost;
     return c;
   }).sort((a, b) => (b.last ? b.last.ts : 0) - (a.last ? a.last.ts : 0));
 }
@@ -805,7 +809,8 @@ function threadHtml(room, c) {
       + esc(m.body) + '</div>'
       + `<div class="ft"><span class="kt ${esc(m.kind)}">${esc(m.kind)}</span>${m.kind === 'ask' && !answered.has(m.id) ? '<span class="kt open" title="no reply yet">awaiting reply</span>' : ''}`
       + `<span title="${esc(new Date(m.ts * 1000).toLocaleString() + ' · ' + sinceTxt(m.ts) + ' ago')}">#${m.id} · ${clock(m.ts)}</span>`
-      + (c.unreadIds.has(m.id) ? '<span style="color:#c9a7ff">unread</span>' : '') + '</div></div></div>';
+      + (c.unreadIds.has(m.id) ? '<span style="color:#c9a7ff">unread</span>'
+        : c.lostIds.has(m.id) ? '<span title="its recipient exited before reading it; it gets it when resumed (claude --resume keeps the id)">waits: recipient exited</span>' : '') + '</div></div></div>';
     prev = m;
   }
   return h || '<div class="bub-day">no messages yet</div>';
@@ -837,11 +842,10 @@ function renderRoom() {
     h += `<div class="chat"><div class="convs">${group('links', shown.filter(x => x.kind === 'link'))}${group('direct', shown.filter(x => x.kind === 'dm'))}${group('broadcasts', shown.filter(x => x.kind === 'bcast'))}${more}</div>`
       + `<div class="thread"><div class="th">${head}</div><div class="tb" data-conv="${esc(c.key)}">${threadHtml(room, c)}</div></div></div>`;
   }
-  // unread mail per recipient, live or not: an exited session will never read it
-  const unreadSess = Object.keys(room.unread).map(id => room.sessions.find(x => x.id === id)).filter(Boolean)
-    .sort((x, y) => (x.state === 'exited') - (y.state === 'exited'));
+  // unread mail per recipient that can read it now; an exited session's waits in its thread until it is resumed
+  const unreadSess = Object.keys(room.unread).map(id => room.sessions.find(x => x.id === id)).filter(x => x && x.state !== 'exited');
   if (unreadSess.length) h += `<div class="links"><div class="lcard" style="border-left-color:#c9a7ff"><div class="ln">✉ unread</div><div class="lp">messages not yet read, by recipient</div><div class="msgs">`
-    + unreadSess.map(x => `<div class="msg"><b>${esc(roomWho(room, x.id))}</b> <span class="w">${esc(x.state)}${x.state === 'exited' ? ': it won\'t read these' : ''}</span>`
+    + unreadSess.map(x => `<div class="msg"><b>${esc(roomWho(room, x.id))}</b> <span class="w">${esc(x.state)}</span>`
       + unreadMsgs(room, { sessionId: x.id }).map(m => `<br>&nbsp;&nbsp;<span class="w">#${m.id} ${sinceTxt(m.ts)}</span> <span class="k">${esc(m.kind)}</span> from ${esc(roomWho(room, m.sender, m))} → ${esc(m.link ? 'link:' + m.link : roomWho(room, m.to_spec))}: ${esc(truncate(m.body, 160))}`).join('')
       + '</div>').join('') + '</div></div></div>';
   el.innerHTML = h;
