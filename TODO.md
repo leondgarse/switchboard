@@ -2,9 +2,9 @@
 
 Open work on the repo map, the Tasks tab, `room` and `room todo`. Format: `room todo format`; what shipped is in git log.
 
+## In progress
+
 ## Next
-- [ ] **Link a task to the session already working it.** A task whose text holds `claude --resume <uuid>` (2 today), or one picked from the session list on its line, gets `sid:` and shows that session's status, as Send to… does; the id leaves the task text.
-  - Why: Send to… started 0 sessions in 76 tasks; you start sessions yourself and paste the resume command into the text. 26 of 76 tasks skip review because a session already has them.
 - [ ] **Closing a task records where it was done.** Ticking one offers the linked session's commits in the repo since the task was added (or a typed note) and keeps it as `ev:` in the comment, as `room todo done` does; the weekly report prints it.
   - Why: 44 tasks done with no record of what shipped, so a report can only repeat their titles.
 - [ ] **Triage view for tasks that stopped moving.** One list: open tasks with review questions not answered (7 today), open 14 days with no change (11, all from the 11-26 Todoist import), doing for 3+ days (fleet numbers, since 12-07); each with keep / later / drop. Personal tasks get a `later` state like TODO files, not counted as open.
@@ -22,3 +22,9 @@ Open work on the repo map, the Tasks tab, `room` and `room todo`. Format: `room 
   - Why: not needed yet. At most 2 people share a TODO.md, so conflicts will be rare; build it when a second person actually works a board.
   - Steps: `claim|done|drop|wait --push`: pull, check the item is still open, commit only TODO.md, push; on a rejected push, pull and check again (whoever pushes first wins the claim). `ready` runs `git fetch` and warns when TODO.md upstream is newer. Each claim/done sends a `repo:` notice through the room. An optional `"user"` in room.json adds the person to the claim (`(since <date>, <session>@<host>, <user>)`), a new optional field, so mixed client versions keep working.
   - Not chosen: claims kept on the room server (keyed by the git remote). It means two sources of truth, claims invisible outside the room, and every client upgraded first; only worth it if push conflicts become frequent.
+
+## Done
+
+- [x] **Link a task to the session already working it.** A task whose text holds `claude --resume <uuid>` (2 today), or one picked from the session list on its line, gets `sid:` and shows that session's status, as Send to… does; the id leaves the task text. — dd60374, browser-checked in Edge (2026-12-11) (2026-12-11)
+  - Why: Send to… started 0 sessions in 76 tasks; you start sessions yourself and paste the resume command into the text. 26 of 76 tasks skip review because a session already has them.
+
