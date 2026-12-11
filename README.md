@@ -90,6 +90,10 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   sessions, or paste a session id or its `claude --resume` command (`tasks.py edit <id> sid=<uuid>`, `sid=` unlinks).
   The board then shows it as for Send to…, and an open task becomes doing. A `claude --resume <uuid>` typed into a
   task's text does the same on the next collect, and leaves the text.
+- **How a task was handed off** is kept as `via:` (`new`: Send to… a new session, `send`: one live session, `all`: a
+  notice to the repo, `link`: Link session… or a pasted resume command), and stays when it is closed: the closed row
+  says "via Send to · …" when its session is no longer known. Tasks closed before 12-07 lost their session id (closing
+  cleared it); their `via:` was filled in from the room's messages and the sessions' first prompts.
 - **A closed task keeps the commits it was done in** (`ev:` in its comment): `collect` reads the linked session's
   transcript on the task's host, takes the times it ran `git commit` (after the task was added), and keeps the
   commits in that folder made within 10 minutes after each one (up to 8; `git commit -q` counts too). The closed

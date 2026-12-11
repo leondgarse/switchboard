@@ -72,7 +72,7 @@ def show_answer(a, review=False):
          "left to you: keep the proposal's assumption (or a sensible default) and say which you took")
     return s + (f"; the owner's hint: {hint}" if hint else "")
 ITEM_RE = re.compile(r"^- \[([ ~xX-])\]\s+(.*?)\s*(?:<!--\s*t:(\w+)((?:\s+\w+:\S+)*)\s*-->)?\s*$")
-META = ("pri", "review", "due", "added", "since", "done", "sid", "ev", "later", "kept")   # later: set aside on <date>; kept: "keep" in triage on <date> (its clock restarts)   # ev: commits it was done in (short hashes, "-" for none found)   # sid: the session started on it (Send to… new)   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
+META = ("pri", "review", "due", "added", "since", "done", "sid", "ev", "later", "kept", "via")   # later: set aside on <date>; kept: "keep" in triage on <date> (its clock restarts); via: how it was handed to a session (new, send, all, link)   # ev: commits it was done in (short hashes, "-" for none found)   # sid: the session started on it (Send to… new)   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
 
 
 def tid(project, text):
@@ -265,7 +265,7 @@ def take_resume(tasks):
         t["text"] = text or t["text"]
         if t["state"] == "open":
             set_state(t, "doing")
-        t["sid"], changed = m.group(1), True
+        t["sid"], t["via"], changed = m.group(1), t["via"] or "link", True
     return changed
 
 
@@ -306,6 +306,8 @@ def edit_task(t, tasks, changes):
             if v and t["state"] == "open":
                 set_state(t, "doing")
             t["sid"] = v
+            if v:
+                t["via"] = "link"
         else:
             raise SystemExit(f"can't set {kv!r}")
 
@@ -751,7 +753,7 @@ def send(task_id, to=None):
         print(start_session(t.get("host", ""), t["repo"], body + "\n\nWork on it here. Check the proposal's assumptions "
                             "in the code first; ask me only about a decision that is still open (not one left to you).", sid))
         set_state(t, "doing")
-        t["sid"] = sid   # the board shows this session (name, status) on the task
+        t["sid"], t["via"] = sid, "new"   # the board shows this session (name, status) on the task
         write_tasks(tasks)
         return
     repo = t["repo"].split("/")[0] if not (WORKSPACE / t["repo"] / ".git").exists() else t["repo"]
@@ -769,8 +771,10 @@ def send(task_id, to=None):
     print(r.stdout.strip().splitlines()[0] if r.stdout.strip() else "sent")   # the rest is advice for sessions
     if to and to != "all":   # one session has it now: the board shows it (name, status) on the task, as for a new one
         set_state(t, "doing")
-        t["sid"] = to
-        write_tasks(tasks)
+        t["sid"], t["via"] = to, "send"
+    else:
+        t["via"] = t["via"] or "all"
+    write_tasks(tasks)
 
 
 # ---- evidence: the commits a task was done in -----------------------------------------------------------------

@@ -1050,6 +1050,8 @@ function triageBox(list) {
         + '<button class="small danger" data-act="drop">drop</button>' : '') + '</div>').join('') : '') + '</div>';
 }
 
+// via: how a task was handed to a session (Send to… new / one session / all, or Link session…)
+const VIA = { new: 'via Send to · new session', send: 'via Send to · a live session', all: 'via Send to · notice to the repo', link: 'via a linked session' };
 // one task row (+ its detail panel when expanded); used by both views
 function taskRow(t, R, opts = {}) {
   const rv = R[t.id], isOpen = tstate.open.has(t.id), done = t.state === 'done', active = t.state === 'open' || t.state === 'doing';
@@ -1072,7 +1074,8 @@ function taskRow(t, R, opts = {}) {
     + (tstate.editing && tstate.editing.id === t.id
       ? `<form class="tedit"><input class="tediti" value="${esc(tstate.editing.v)}" title="Enter saves, Esc cancels" autocomplete="off"></form>`
       : `<span class="tx" data-act="expand" title="click for details · double-click to edit">${mdInline(t.text)}</span>`)
-    + (done && ses ? `<span class="by" title="done in session ${esc(ses.label)} (${esc(t.sid)})${t.ev && t.ev !== '-' ? '; commits ' + esc(t.ev.replace(/,/g, ', ')) : ''}">by ${esc(ses.label)}${t.ev && t.ev !== '-' ? ' · ' + t.ev.split(',').length + ' commit' + (t.ev.includes(',') ? 's' : '') : ''}</span>` : '')
+    + (done && !ses && VIA[t.via] ? `<span class="by" title="how it was handed to a session (via:${esc(t.via)})">${VIA[t.via]}</span>` : '')
+    + (done && ses ? `<span class="by" title="done in session ${esc(ses.label)} (${esc(t.sid)})${VIA[t.via] ? '; ' + VIA[t.via] : ''}${t.ev && t.ev !== '-' ? '; commits ' + esc(t.ev.replace(/,/g, ', ')) : ''}">by ${esc(ses.label)}${t.ev && t.ev !== '-' ? ' · ' + t.ev.split(',').length + ' commit' + (t.ev.includes(',') ? 's' : '') : ''}</span>` : '')
     + '</span></div>';
   if (!isOpen) return h;
   const repo = repoKey(t.repo), projects = [...new Set(window.TASKS.tasks.map(x => x.project))];

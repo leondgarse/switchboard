@@ -12,7 +12,7 @@ Open work on the repo map, the Tasks tab, `room` and `room todo`. Format: `room 
 
 ## Later
 - [ ] **Hand a task to a repo's TODO.md.** Turn a clear, reviewed task into a Next item of its repo's board (title, Why from the proposal, the task's id kept on both), so sessions pick it with `room todo`; the task closes when that item reaches Done.
-  - Why: tasks.md holds what you want, TODO.md what sessions work through; today only Send to… joins them, and it is unused. Wait until linking and evidence (Next) show how tasks actually get done.
+  - Why: tasks.md holds what you want, TODO.md what sessions work through; today only Send to… joins them (22 of 44 finished tasks went through it, 11-30 to 12-07; none since). Wait until linking and evidence (Next) show how tasks actually get done.
 - [ ] **Decide on due dates.** No task has ever had one and 3 have ★; drop due from the task panel or show it where you add tasks.
 - [ ] **room todo for a repo shared by people on different machines.** Today a claim is safe only within one checkout (a lock file on that machine), `ready` reads the local copy, and two `done`s on the same day both insert at the top of Done, so their pushes conflict.
   - Why: not needed yet. At most 2 people share a TODO.md, so conflicts will be rare; build it when a second person actually works a board.
@@ -26,5 +26,5 @@ Open work on the repo map, the Tasks tab, `room` and `room todo`. Format: `room 
 - [x] **Closing a task records where it was done.** Ticking one offers the linked session's commits in the repo since the task was added (or a typed note) and keeps it as `ev:` in the comment, as `room todo done` does; the weekly report prints it. — 839b1eb, browser-checked in Edge (2026-12-11) (2026-12-11)
   - Why: 44 tasks done with no record of what shipped, so a report can only repeat their titles.
 - [x] **Link a task to the session already working it.** A task whose text holds `claude --resume <uuid>` (2 today), or one picked from the session list on its line, gets `sid:` and shows that session's status, as Send to… does; the id leaves the task text. — dd60374, browser-checked in Edge (2026-12-11) (2026-12-11)
-  - Why: Send to… started 0 sessions in 76 tasks; you start sessions yourself and paste the resume command into the text. 26 of 76 tasks skip review because a session already has them.
+  - Why: since 12-07 you start sessions yourself and paste the resume command into the text (Send to… handed off 22 tasks before that; their links were lost, see `via:`).
 
