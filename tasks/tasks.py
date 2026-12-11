@@ -71,7 +71,7 @@ def show_answer(a, review=False):
          "left to you: keep the proposal's assumption (or a sensible default) and say which you took")
     return s + (f"; the owner's hint: {hint}" if hint else "")
 ITEM_RE = re.compile(r"^- \[([ ~xX-])\]\s+(.*?)\s*(?:<!--\s*t:(\w+)((?:\s+\w+:\S+)*)\s*-->)?\s*$")
-META = ("pri", "review", "due", "added", "since", "done", "sid")   # sid: the session started on it (Send to… new)   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
+META = ("pri", "review", "due", "added", "since", "done", "sid", "ev")   # ev: commits it was done in (short hashes, "-" for none found)   # sid: the session started on it (Send to… new)   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
 
 
 def tid(project, text):
@@ -237,6 +237,7 @@ def set_state(t, state):
         raise SystemExit(f"unknown state {state!r}")
     if state != t["state"]:
         t["done"] = today() if state in ("done", "dropped") else ""
+        t["ev"] = ""
         t["since"] = today() if state == "doing" else ""
         if not (t["state"] == "doing" and state == "done"):   # done keeps the session it was doing in: who did it
             t["sid"] = ""
@@ -766,6 +767,84 @@ def send(task_id, to=None):
         write_tasks(tasks)
 
 
+# ---- evidence: the commits a task was done in -----------------------------------------------------------------
+# Run on the session's host (python3 -c): for each {sid: since}, the session's transcript gives its working folders and
+# the times it ran `git commit`; the commits in that folder made within a few minutes after each call are its commits
+# (works for `git commit -q` too, which prints no hash). Prints {sid: [short hashes]}; a missing transcript gives [].
+EV_SCRIPT = r"""
+import glob, json, os, subprocess, sys
+from datetime import datetime
+want, out = json.loads(sys.argv[1]), {}
+for sid, since in want.items():
+    calls = []
+    for f in glob.glob(os.path.expanduser("~/.claude/projects/*/%s.jsonl" % sid)):
+        for line in open(f, errors="ignore"):
+            if "git" not in line or "commit" not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            ts, cwd = d.get("timestamp", ""), d.get("cwd", "")
+            if ts[:10] < since or not cwd:
+                continue
+            for c in (d.get("message") or {}).get("content") or []:
+                cmd = isinstance(c, dict) and c.get("type") == "tool_use" and str((c.get("input") or {}).get("command", ""))
+                if cmd and "git" in cmd and "commit" in cmd:
+                    calls.append((cwd, datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()))
+    hs = []
+    for cwd in sorted({c for c, _ in calls}):
+        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        if not top:
+            continue
+        log = subprocess.run(["git", "-C", top, "log", "--all", "--no-merges", "--since=" + since + "T00:00:00", "--format=%h %ct"],
+                             capture_output=True, text=True).stdout.split("\n")
+        ts = [t for c, t in calls if c == cwd]
+        for l in log:
+            h, _, ct = l.partition(" ")
+            if ct and any(-30 <= int(ct) - t <= 600 for t in ts) and h not in hs:
+                hs.append(h)
+    out[sid] = hs
+print(json.dumps(out))
+"""
+EV_RECHECK_DAYS = 2   # a task closed this recently with no commits found is asked again (its session may commit after)
+
+
+def session_commits(host, want):
+    """{sid: [short hashes]} for want = {sid: since} on a host ("" = here); {} when it can't be reached."""
+    target = ssh_target(host)
+    cmd = ["python3", "-c", EV_SCRIPT, json.dumps(want)]
+    if target:
+        cmd = ["/usr/bin/ssh"] + SSH_OPTS + [target, " ".join(shlex.quote(x) for x in cmd)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=40)
+        return json.loads(r.stdout) if r.returncode == 0 else {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+
+
+def fill_evidence(tasks):
+    """Closed tasks with a session and no evidence yet get ev: (the session's commits since the task was added, at most 8;
+    "-" once none were found and it was closed more than EV_RECHECK_DAYS ago). True when any changed."""
+    old = time.strftime("%Y-%m-%d", time.localtime(time.time() - EV_RECHECK_DAYS * 86400))
+    todo = [t for t in tasks if t["state"] == "done" and t["sid"] and not t["ev"]]
+    by_host = {}
+    for t in todo:
+        by_host.setdefault(t.get("host", ""), {})[t["sid"]] = t["added"] or t["since"] or "2000-01-01"
+    if not by_host:
+        return False
+    with ThreadPoolExecutor(4) as ex:
+        found = dict(zip(by_host, ex.map(lambda h: session_commits(h, by_host[h]), by_host)))
+    changed = False
+    for t in todo:
+        hs = found.get(t.get("host", ""), {}).get(t["sid"])
+        if hs:
+            t["ev"], changed = ",".join(hs[:8]), True
+        elif hs is not None and t["done"] < old:
+            t["ev"], changed = "-", True
+    return changed
+
+
 # ---- output for the page ---------------------------------------------------------------------------------
 # ---- weekly report ---------------------------------------------------------------------------------------------
 REPORT_PROJECT = "weekly report"   # open tasks of a project by this name are notes for the report, listed under "Also"
@@ -877,7 +956,8 @@ def weekly(day=None, commits_per_repo=6):
     L.append("## Done")
     for p, ts in by_project(done).items():
         L.append(f"**{p}**")
-        L += [f"- {label(t)}" for t in sorted(ts, key=lambda t: t["done"])]
+        L += [f"- {label(t)}" + (f" ({', '.join(t['ev'].split(','))})" if t["ev"] not in ("", "-") else "")
+              for t in sorted(ts, key=lambda t: t["done"])]
         L.append("")
     if not done:
         L += ["Nothing ticked off on the board this week.", ""]
@@ -916,7 +996,7 @@ def weekly(day=None, commits_per_repo=6):
 
 def collect():
     tasks = load_tasks()
-    if take_resume(tasks):
+    if take_resume(tasks) | fill_evidence(tasks):
         write_tasks(tasks)
     remote = {}
     for t in tasks:   # a project on another host: read its repo's TODO files there

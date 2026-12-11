@@ -85,6 +85,11 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   sessions, or paste a session id or its `claude --resume` command (`tasks.py edit <id> sid=<uuid>`, `sid=` unlinks).
   The board then shows it as for Send to…, and an open task becomes doing. A `claude --resume <uuid>` typed into a
   task's text does the same on the next collect, and leaves the text.
+- **A closed task keeps the commits it was done in** (`ev:` in its comment): `collect` reads the linked session's
+  transcript on the task's host, takes the times it ran `git commit` (after the task was added), and keeps the
+  commits in that folder made within 10 minutes after each one (up to 8; `git commit -q` counts too). The closed
+  row says "by <session> · N commits", its panel lists them, and the weekly report prints them. Nothing found: asked
+  again on each collect for 2 days, then `ev:-`. Reopening clears it.
 - **Sessions pick and close repo TODO items with `room todo`** (in the room package, no server needed):
   `ready` lists In progress (who holds what) and the Next items free to pick, each with an id from its bold title;
   `claim` marks an item `[~]` and moves it to In progress as `(since <date>, <session>@<host>)`, and fails if another

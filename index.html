@@ -1034,7 +1034,7 @@ function taskRow(t, R, opts = {}) {
     + (tstate.editing && tstate.editing.id === t.id
       ? `<form class="tedit"><input class="tediti" value="${esc(tstate.editing.v)}" title="Enter saves, Esc cancels" autocomplete="off"></form>`
       : `<span class="tx" data-act="expand" title="click for details · double-click to edit">${mdInline(t.text)}</span>`)
-    + (done && ses ? `<span class="by" title="done in session ${esc(ses.label)} (${esc(t.sid)})">by ${esc(ses.label)}</span>` : '')
+    + (done && ses ? `<span class="by" title="done in session ${esc(ses.label)} (${esc(t.sid)})${t.ev && t.ev !== '-' ? '; commits ' + esc(t.ev.replace(/,/g, ', ')) : ''}">by ${esc(ses.label)}${t.ev && t.ev !== '-' ? ' · ' + t.ev.split(',').length + ' commit' + (t.ev.includes(',') ? 's' : '') : ''}</span>` : '')
     + '</span></div>';
   if (!isOpen) return h;
   const repo = repoKey(t.repo), projects = [...new Set(window.TASKS.tasks.map(x => x.project))];
@@ -1051,7 +1051,7 @@ function taskRow(t, R, opts = {}) {
       + (rv.files && rv.files.length ? `<div class="fl">files: ${rv.files.map(esc).join(' · ')}</div>` : '')
       + (rv.needs_gpu ? `<div class="fl">needs a GPU: <code>ssh ${esc(rv.gpu_host || '')}</code></div>` : '');
   } else if (!done) h += rv && rv.error ? 'Review failed: ' + esc(rv.error) : t.review === 'skip' && !tstate.reviewing.has(t.id) ? 'No Claude review for this one (marked to skip).' : 'Claude is reviewing this task…';
-  h += `<div class="fl">${esc(t.project)}${repo ? ' · repo ' + esc(repo) : ''}${t.host ? ' on ' + esc(t.host) : ''}${t.added ? ' · added ' + t.added : ''}${t.since && t.state === 'doing' ? ' · doing since ' + t.since : ''}${ses && !done ? ' in ' + esc(ses.label) + ' (' + esc(ses.word) + ', ' + esc(t.sid) + ')' : ''}${t.done ? ' · closed ' + t.done : ''}${ses && done ? ' in ' + esc(ses.label) + ' (' + esc(t.sid) + ')' : ''}</div>`;
+  h += `<div class="fl">${esc(t.project)}${repo ? ' · repo ' + esc(repo) : ''}${t.host ? ' on ' + esc(t.host) : ''}${t.added ? ' · added ' + t.added : ''}${t.since && t.state === 'doing' ? ' · doing since ' + t.since : ''}${ses && !done ? ' in ' + esc(ses.label) + ' (' + esc(ses.word) + ', ' + esc(t.sid) + ')' : ''}${t.done ? ' · closed ' + t.done : ''}${ses && done ? ' in ' + esc(ses.label) + ' (' + esc(t.sid) + ')' : ''}${done && t.ev ? (t.ev === '-' ? ' · no commits found in its session' : ' · commits ' + t.ev.split(',').map(h => `<code>${esc(h)}</code>`).join(' ')) : ''}</div>`;
   if (done) return h + '</div>';   // closed: nothing to act on (the checkbox reopens it)
   h += `<div class="btns">`
     + (active ? `<button class="small" data-act="${t.state === 'doing' ? 'pause' : 'start'}">${t.state === 'doing' ? 'Pause' : 'Start'}</button>` : '')
