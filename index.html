@@ -1058,7 +1058,7 @@ function taskRow(t, R, opts = {}) {
     + `<label class="fl">due <input type="date" data-act="due" value="${t.due || ''}"></label>`
     + `<select data-act="move" title="move to project">${projects.map(p => `<option${p === t.project ? ' selected' : ''}>${esc(p)}</option>`).join('')}<option value="__new">new project…</option></select>`
     + `<button class="small" data-act="edit">Edit text</button>`
-    + sendMenu(t)
+    + sendMenu(t) + linkMenu(t)
     + `<button class="small" data-act="rereview">${rv ? 'Review again' : 'Review now'}</button>`
     + (t.state === 'dropped' ? '' : `<button class="small danger" data-act="drop">Drop</button>`) + '</div></div>';
   return h;
@@ -1087,6 +1087,15 @@ function sendMenu(t) {
     + `<option value="new">▶ a new session on ${esc(t.host || 'Local')}</option>`
     + ts.map(s => `<option value="${esc(s.id)}" title="${esc(s.name)}">${esc(s.label)} @${esc(s.host)} · ${word[s.kind] || 'status unknown'}${(s.polling || []).some(p => p.startsWith('listen')) ? ' · listening' : ''}</option>`).join('')
     + (ts.length > 1 ? `<option value="all">all ${ts.length} (notice only)</option>` : '') + '</select>';
+}
+// "Link session…": a session already working on the task (one you started yourself): the board then shows it on the
+// task, as for Send to…, without posting anything. Its repo's live sessions, or any session id / resume command.
+function linkMenu(t) {
+  const ts = t.repo ? sendTargets(t).filter(s => s.id !== t.sid) : [], word = { idle: 'idle', wait: 'waiting for you', work: 'working' };
+  return `<select data-act="link" title="link the session already working on this task: the board shows it here; nothing is sent"><option value="">${t.sid ? 'Session…' : 'Link session…'}</option>`
+    + ts.map(s => `<option value="${esc(s.id)}" title="${esc(s.name)}">${esc(s.label)} @${esc(s.host)} · ${word[s.kind] || 'status unknown'}</option>`).join('')
+    + '<option value="__paste">a session id or claude --resume command…</option>'
+    + (t.sid ? '<option value="__unlink">unlink this session</option>' : '') + '</select>';
 }
 // the repo next to a project's name on its card: click it to pick another one (tasks.py edit <id> repo=…)
 function repoLabel(p, repo, host) {
@@ -1349,7 +1358,7 @@ document.getElementById('tgrid').addEventListener('click', ev => {
     if (dbl && SERVED) return editText(t);
     return renderTasks();
   }
-  if (act === 'due' || act === 'move' || act === 'sendto') return;   // handled on change
+  if (act === 'due' || act === 'move' || act === 'sendto' || act === 'link') return;   // handled on change
   if (!SERVED) return;
   const set = (state) => {
     const before = t.state; t.state = state; renderTasks(); taskAction(['set', id, state]);
@@ -1432,6 +1441,18 @@ document.getElementById('tgrid').addEventListener('change', ev => {
       : to === 'new' ? `Start a new Claude Code session on ${t.host || 'Local'} in ${t.repo}, with this task and its proposal as the first prompt?\n\nIt opens in the background in tmux session agent-rc and shows in Sessions. The task is marked doing.`
       : `Send this task to ${lbl.split(' · ')[0]}?\n\nIt arrives as a question, so the session handles it and replies; a listening idle session wakes up. The task is marked doing, with this session on it.`))
       taskAction(['send', id, to]);
+    return;
+  }
+  if (a.dataset.act === 'link' && a.value) {
+    let sid = a.value; a.value = '';
+    if (sid === '__unlink') sid = '';
+    else if (sid === '__paste') {
+      const m = (prompt('Session id, or the claude --resume command:') || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+      if (!m) return;
+      sid = m[0];
+    }
+    t.sid = sid; if (sid && t.state === 'open') t.state = 'doing';
+    renderTasks(); taskAction(['edit', id, 'sid=' + sid]);
     return;
   }
   if (a.dataset.act === 'due') { t.due = a.value; renderTasks(); taskAction(['edit', id, 'due=' + a.value]); }

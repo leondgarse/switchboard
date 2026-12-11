@@ -9,6 +9,9 @@
                                             (q=<question> a=<answer>|"" answers a review question; no new review)
                                             (repo=<folder under ~/workspace>|"" relinks the task's whole project)
                                             (host=<cc-menubar host, e.g. RTX>|"" tracks the project's repo on that host)
+                                            (sid=<session id>|"" links the session already working on it: an open
+                                            task becomes doing; a pasted `claude --resume <id>` in the text does
+                                            the same on the next collect)
   (add: start the text with "! " for high priority, "- " to skip the review; both work: "! - text")
   tasks.py send <id> [<session id>|all|new] post a task to one live session of its repo (as an ask), to all of them,
                                             or to a new session (a tmux window on the task's host, in its repo)
@@ -240,6 +243,27 @@ def set_state(t, state):
     t["state"] = state
 
 
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# a resume command pasted into a task's text, with the backticks, brackets or comma around it
+RESUME_RE = re.compile(r"[\s,;(]*`?\s*claude\s+(?:--resume|-r)\s+(" + UUID_RE.pattern + r")\s*`?\)?")
+
+
+def take_resume(tasks):
+    """A task whose text holds `claude --resume <uuid>` and has no session yet: the id becomes its sid (an open task
+    is then doing) and the command leaves the text. True when any changed."""
+    changed = False
+    for t in tasks:
+        m = RESUME_RE.search(t["text"])
+        if not m or t["sid"]:
+            continue
+        text = (t["text"][:m.start()] + t["text"][m.end():]).strip(" ,;")
+        t["text"] = text or t["text"]
+        if t["state"] == "open":
+            set_state(t, "doing")
+        t["sid"], changed = m.group(1), True
+    return changed
+
+
 def edit_task(t, tasks, changes):
     q = None
     for kv in changes:
@@ -271,6 +295,10 @@ def edit_task(t, tasks, changes):
             t["review"] = v
         elif k == "due" and (v == "" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)):
             t["due"] = v
+        elif k == "sid" and (v == "" or UUID_RE.fullmatch(v)):   # link the session working on it ("" unlinks)
+            if v and t["state"] == "open":
+                set_state(t, "doing")
+            t["sid"] = v
         else:
             raise SystemExit(f"can't set {kv!r}")
 
@@ -888,6 +916,8 @@ def weekly(day=None, commits_per_repo=6):
 
 def collect():
     tasks = load_tasks()
+    if take_resume(tasks):
+        write_tasks(tasks)
     remote = {}
     for t in tasks:   # a project on another host: read its repo's TODO files there
         if t.get("host") and t["repo"] and ssh_target(t["host"]):

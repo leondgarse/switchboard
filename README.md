@@ -81,6 +81,10 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   window `crc-new-<stamp>` in the tmux session `agent-rc`, `claude …` (without Remote Control, so the phone isn't
   notified for each one). An unfolded repo TODO item has **Start a new session** too, told to claim the item
   with `room todo claim` and close it with `room todo done` and the evidence.
+- **Link session…** ties a task to a session you started yourself, with nothing sent: pick one of the repo's live
+  sessions, or paste a session id or its `claude --resume` command (`tasks.py edit <id> sid=<uuid>`, `sid=` unlinks).
+  The board then shows it as for Send to…, and an open task becomes doing. A `claude --resume <uuid>` typed into a
+  task's text does the same on the next collect, and leaves the text.
 - **Sessions pick and close repo TODO items with `room todo`** (in the room package, no server needed):
   `ready` lists In progress (who holds what) and the Next items free to pick, each with an id from its bold title;
   `claim` marks an item `[~]` and moves it to In progress as `(since <date>, <session>@<host>)`, and fails if another
