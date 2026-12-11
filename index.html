@@ -185,6 +185,12 @@
   .ysum .nx { font: 12px var(--mono); padding: 2px 0; cursor: pointer; display: flex; gap: 8px; } .ysum .nx:hover { color: var(--accent); }
   .ysum .nx b { color: var(--muted); font-weight: 400; } .ysum .nx .pj { color: var(--muted); }
   .ysum .nx.fail, .ysum .nx.fail b { color: var(--danger); cursor: default; } .ysum .nx .x { cursor: pointer; opacity: .6; } .ysum .nx .x:hover { opacity: 1; }
+  .ytri { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; margin-bottom: 12px; font: 12px var(--mono); }
+  .ytri h3 { margin: 0; font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+  .ytri h3 .w { color: var(--a-warm); } .ytri .tr { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
+  .ytri .tr .why { color: var(--a-warm); min-width: 150px; white-space: nowrap; } .ytri .tr .txt { flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ytri .tr .txt:hover { color: var(--accent); } .ytri .tr .pj { color: var(--muted); white-space: nowrap; } .ytri .tr button { flex: none; }
+  .ti.later .tx { color: var(--muted); } .tc.later { color: var(--muted); border-style: dashed; }
   .ysum .cnt { font: 12px var(--mono); color: var(--muted); text-align: right; line-height: 1.7; } .ysum .cnt b { color: var(--text); }
   .yfil { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; font: 11px var(--mono); }
   .yfil .pf { border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; cursor: pointer; color: var(--muted); }
@@ -1013,6 +1019,37 @@ function taskSession(t) {
   return { label, kind: '', word: 'not seen yet' };
 }
 
+// triage: your tasks that stopped moving, each with why: review questions unanswered for 3+ days, open with no change
+// for 14+ days, doing for 3+ days. "keep" (kept:<today>) restarts a task's clock; later sets it aside; drop drops it.
+const TRIAGE = { ask: 3, stale: 14, doing: 3 };
+const daysSince = d => d ? Math.floor((new Date(todayKey() + 'T12:00') - new Date(d + 'T12:00')) / 864e5) : 0;
+const latest = (...ds) => ds.filter(Boolean).sort().pop() || '';
+function triageList(all, R) {
+  const out = [];
+  for (const t of all) {
+    const rv = R[t.id], from = latest(t.added, t.kept), n = daysSince(from);
+    if (t.state === 'doing') {
+      const d = daysSince(latest(t.since, t.kept));
+      if (d >= TRIAGE.doing) out.push({ t, n: d, why: `doing for ${d} days` });
+    } else if (t.state === 'open') {
+      const ask = rv && !rv.error && !rvClear(t, rv) ? (rv.questions || []).filter(q => !(t.answers || []).some(x => x.q === normQ(q))).length : 0;
+      if (ask && n >= TRIAGE.ask) out.push({ t, n, why: `${ask} question${ask > 1 ? 's' : ''} unanswered, ${n}d` });
+      else if (n >= TRIAGE.stale) out.push({ t, n, why: `no change for ${n} days` });
+    }
+  }
+  return out.sort((a, b) => b.n - a.n);
+}
+function triageBox(list) {
+  if (!list.length) return '';
+  const open = localStorage.getItem('sb-triage') !== '0';
+  return `<div class="ytri"><h3 data-act="triage" title="${open ? 'hide' : 'show'} the list">${open ? '▾' : '▸'} triage · <span class="w">${list.length}</span> stopped moving</h3>`
+    + (open ? list.map(({ t, why }) => `<div class="tr" data-tid="${t.id}"><span class="why">${esc(why)}</span>`
+      + `<span class="txt" data-jump="${t.id}" title="${esc(t.text)}">${mdInline(t.text)}</span><span class="pj">${esc(t.project)}</span>`
+      + (SERVED ? `<button class="small" data-act="keep" title="still wanted as it is: leaves triage, its clock restarts today">keep</button>`
+        + (t.state === 'doing' ? '<button class="small" data-act="pause" title="back to open">pause</button>' : '<button class="small" data-act="later" title="set aside: last on its card, not counted as open">later</button>')
+        + '<button class="small danger" data-act="drop">drop</button>' : '') + '</div>').join('') : '') + '</div>';
+}
+
 // one task row (+ its detail panel when expanded); used by both views
 function taskRow(t, R, opts = {}) {
   const rv = R[t.id], isOpen = tstate.open.has(t.id), done = t.state === 'done', active = t.state === 'open' || t.state === 'doing';
@@ -1024,8 +1061,9 @@ function taskRow(t, R, opts = {}) {
   if (active && t.review === 'skip' && !rv && !tstate.reviewing.has(t.id)) chip += '<span class="tc pending" title="marked: no Claude review">no review</span>';
   else if (active) chip += !rv ? '<span class="tc pending">reviewing…</span>' : rv.error ? '<span class="tc err" title="' + esc(rv.error) + '">review failed</span>'
     : `<span class="tc ${rvClear(t, rv) ? 'clear' : 'unclear'}">${rvClear(t, rv) ? '✓ clear' : '? unclear'}</span><span class="tc">${esc(rv.size || '')}</span>${rv.needs_gpu ? '<span class="tc gpu">GPU</span>' : ''}`;
+  if (t.state === 'later') chip += `<span class="tc later" title="set aside on ${esc(t.later || '')}; not counted as open">◦ later</span>`;
   if (t.state === 'done' && t.done) chip += `<span class="tc due">${t.done.slice(5)}</span>`;
-  let h = `<div class="ti${done || t.state === 'dropped' ? ' done' : ''}" data-tid="${t.id}"><span class="cb" data-act="toggle" title="${done ? 'reopen' : 'mark done'}"></span>`
+  let h = `<div class="ti${done || t.state === 'dropped' ? ' done' : t.state === 'later' ? ' later' : ''}" data-tid="${t.id}"><span class="cb" data-act="toggle" title="${done ? 'reopen' : 'mark done'}"></span>`
     + `<span class="star${t.pri === 'high' ? ' on' : ''}" data-act="pri" title="high priority">${t.pri === 'high' ? '★' : '☆'}</span>`
     // the chips float right of the text's first line, so a long text wraps under them instead of in a narrow column
     + `<span class="tbd"><span class="chips2">`
@@ -1055,6 +1093,8 @@ function taskRow(t, R, opts = {}) {
   if (done) return h + '</div>';   // closed: nothing to act on (the checkbox reopens it)
   h += `<div class="btns">`
     + (active ? `<button class="small" data-act="${t.state === 'doing' ? 'pause' : 'start'}">${t.state === 'doing' ? 'Pause' : 'Start'}</button>` : '')
+    + (t.state === 'open' ? '<button class="small" data-act="later" title="set it aside: listed last on its card, not counted as open">Later</button>' : '')
+    + (t.state === 'later' ? '<button class="small" data-act="pause" title="back to open">Back to open</button>' : '')
     + `<label class="fl">due <input type="date" data-act="due" value="${t.due || ''}"></label>`
     + `<select data-act="move" title="move to project">${projects.map(p => `<option${p === t.project ? ' selected' : ''}>${esc(p)}</option>`).join('')}<option value="__new">new project…</option></select>`
     + `<button class="small" data-act="edit">Edit text</button>`
@@ -1184,6 +1224,7 @@ function renderTasksInner() {
     + `<div class="cnt"><b>${active.length}</b> open${active.some(t => t.state === 'doing') ? ` · <b>${all.filter(t => t.state === 'doing').length}</b> doing` : ''}<br>`
     + `${high ? `<b>${high}</b> ★ high · ` : ''}${late ? `<b style="color:var(--danger)">${late}</b> late · ` : ''}${soon ? `<b>${soon}</b> due this week · ` : ''}<b>${doneWeek}</b> done this week<br>`
     + `${pending ? pending + ' being reviewed' : ''}</div></div>`;
+  h += triageBox(triageList(all, R));
   // project cards: your projects first (tasks.md order, even with nothing open), then repos that only have TODO files
   const cards = [], byKey = {};
   const card = (key, name, repo) => byKey[key] || (byKey[key] = cards[cards.push({ key, name, repo, project: '', tasks: [], files: [], host: '' }) - 1]);
@@ -1191,6 +1232,7 @@ function renderTasksInner() {
     const c = card(repoKey(t.repo) || 'p:' + t.project, t.project, repoKey(t.repo));
     c.project ||= t.project; c.host ||= t.host || '';
     if (t.state === 'open' || t.state === 'doing') c.tasks.push(t);
+    if (t.state === 'later') (c.later ||= []).push(t);
   }
   for (const f of T.todos) { const k = repoKey(f.repo); card(k, k, k).files.push(f); }
   // the order you dragged them into (localStorage sb-tcards); cards not in it keep their place after those that are
@@ -1214,11 +1256,12 @@ function renderTasksInner() {
          : (c.repo && c.repo !== c.name ? `<span class="pr" data-goto="${esc(c.repo)}">${esc(c.repo)}</span>` : ''))
       + `<span class="sq">${sess.map(s => `<i style="background:${kindCol[kindOf(s.status)]}" title="${esc(sessTip(s))}"></i>`).join('')}</span>`
       + addBtn(c.name, 'b')
-      + (p && !active.some(t => t.project === p) ? `<span class="padd pdel" data-delproj="${esc(p)}" title="delete this project (it has no open tasks)">−</span>` : '') + '</div>'
+      + (p && !all.some(t => t.project === p && (t.state === 'open' || t.state === 'doing' || t.state === 'later')) ? `<span class="padd pdel" data-delproj="${esc(p)}" title="delete this project (it has no open tasks)">−</span>` : '') + '</div>'
       + addForm(c.name, 'b');
     if (tasks.length && c.files.length) ch += `<div class="sub">yours</div>`;
     for (const t of tasks) ch += taskRow(t, R);
-    if (p && !tasks.length && !c.files.length) ch += `<div class="fl" style="font:11.5px var(--mono);color:var(--muted)">${q ? 'nothing matches' : 'nothing open'}</div>`;
+    for (const t of (c.later || []).filter(tMatch)) ch += taskRow(t, R);   // set aside: last, dimmed, not counted
+    if (p && !tasks.length && !(c.later || []).length && !c.files.length) ch += `<div class="fl" style="font:11.5px var(--mono);color:var(--muted)">${q ? 'nothing matches' : 'nothing open'}</div>`;
     for (const { f, act } of files) {
       const n = s => f.items.filter(i => i.state === s).length;
       const fkey = f.repo + '/' + f.file, showAll = tstate.more.has(fkey) || !!q;
@@ -1348,6 +1391,7 @@ document.getElementById('tgrid').addEventListener('click', ev => {
     return;
   }
   if (a.dataset.ri) { tstate.ri.has(a.dataset.ri) ? tstate.ri.delete(a.dataset.ri) : tstate.ri.add(a.dataset.ri); return renderTasks(); }
+  if (a.dataset.act === 'triage') { localStorage.setItem('sb-triage', localStorage.getItem('sb-triage') === '0' ? '1' : '0'); return renderTasks(); }
   const id = a.dataset.tid || a.closest('[data-tid]')?.dataset.tid || a.closest('.tdet')?.previousElementSibling?.dataset.tid;
   const t = window.TASKS.tasks.find(x => x.id === id); if (!t) return;
   const act = a.dataset.act;
@@ -1362,11 +1406,13 @@ document.getElementById('tgrid').addEventListener('click', ev => {
   if (!SERVED) return;
   const set = (state) => {
     const before = t.state; t.state = state; renderTasks(); taskAction(['set', id, state]);
-    if (state === 'done' || state === 'dropped') undoToast(`${state === 'done' ? 'Done' : 'Dropped'}: ${t.text.slice(0, 50)}`, () => { t.state = before; renderTasks(); taskAction(['set', id, before]); });
+    if (state === 'done' || state === 'dropped' || state === 'later') undoToast(`${{ done: 'Done', dropped: 'Dropped', later: 'Set aside' }[state]}: ${t.text.slice(0, 50)}`, () => { t.state = before; renderTasks(); taskAction(['set', id, before]); });
   };
   if (act === 'toggle') set(t.state === 'done' || t.state === 'dropped' ? 'open' : 'done');
   if (act === 'start') set('doing');
   if (act === 'pause') set('open');
+  if (act === 'later') set('later');
+  if (act === 'keep') { t.kept = todayKey(); renderTasks(); taskAction(['edit', id, 'kept=' + t.kept]); }
   if (act === 'yourcall') {   // anything typed in the box goes along as a hint: "your call: <hint>"
     const f = a.closest('form.qa'), hint = f.querySelector('input').value.trim();
     return answerQ(t, f.dataset.q, 'your call' + (hint ? ': ' + hint : ''));

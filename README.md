@@ -59,6 +59,11 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   live sessions as squares. Your projects come first, in `tasks.md` order, then repos that only have TODO files.
   Closed tasks are in a column on the right (the **closed** box hides it), grouped by week: this week and last week
   open, older weeks collapsed. Click a checkbox there to reopen a task.
+- **Triage** (under next up; ▾/▸ folds it, remembered in the browser): your tasks that stopped moving, oldest first,
+  each with why: review questions unanswered for 3+ days, open with no change for 14+ days, or doing for 3+ days.
+  **keep** leaves it as it is and restarts its clock (`kept:<date>`), **later** sets it aside, **drop** drops it.
+  A later task (`later:<date>` on an open item; `tasks.py set <id> later`, or **Later** in its panel) is listed last
+  on its card, dimmed, and isn't counted as open; **Back to open** returns it with its clock restarted.
 - **Your tasks** live in `tasks/tasks.md`, which is gitignored along with `tasks/reviews.json`; both are created on first use (first imported from Todolist's CSV export: `tasks.py import-todoist <csv>`).
   In the tab: add (start with `! ` for high priority, `- ` to skip Claude's review, or both: `! - …`), tick, ☆ star, and click a task for Start/Pause, a due date, moving
   it to another project, editing the text, or dropping it. Project headings link to repos (`## OCR · repo: ocr-bench`).

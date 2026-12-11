@@ -3,7 +3,7 @@
 
   tasks.py import-todoist dashboard.csv     add a Todoist CSV export to tasks.md (deduplicated)
   tasks.py add "<project>" "<task text>"    add one task (then reviews it in the background)
-  tasks.py set <id> open|doing|done|dropped change a task's state
+  tasks.py set <id> open|doing|later|done|dropped   change a task's state (later: set aside, not counted as open)
   tasks.py edit project:<name> delete       delete a project that has no open tasks (and its closed ones)
   tasks.py edit <id> key=value …            change text=, project=, pri=high|"", review=skip|"" or due=YYYY-MM-DD|""
                                             (q=<question> a=<answer>|"" answers a review question; no new review)
@@ -47,6 +47,7 @@ SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 GPU_HOST = "gwwang@micl-loyccws3.dynip.ntu.edu.sg"   # where work that needs a GPU runs
 STATES = {" ": "open", "~": "doing", "x": "done", "X": "done", "-": "dropped"}
 MARK = {v: k for k, v in STATES.items() if k != "X"}
+MARK["later"] = " "   # later: an open item with later:<date> in its comment, set aside (not counted as open)
 # Todoist project headings -> repo (and folder inside it)
 PROJECT_REPOS = {
     "keystone": "keystone-ai-system", "pdf adapter": "keystone-ai-system/pdf_adapter", "ocr": "ocr-bench",
@@ -71,7 +72,7 @@ def show_answer(a, review=False):
          "left to you: keep the proposal's assumption (or a sensible default) and say which you took")
     return s + (f"; the owner's hint: {hint}" if hint else "")
 ITEM_RE = re.compile(r"^- \[([ ~xX-])\]\s+(.*?)\s*(?:<!--\s*t:(\w+)((?:\s+\w+:\S+)*)\s*-->)?\s*$")
-META = ("pri", "review", "due", "added", "since", "done", "sid", "ev")   # ev: commits it was done in (short hashes, "-" for none found)   # sid: the session started on it (Send to… new)   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
+META = ("pri", "review", "due", "added", "since", "done", "sid", "ev", "later", "kept")   # later: set aside on <date>; kept: "keep" in triage on <date> (its clock restarts)   # ev: commits it was done in (short hashes, "-" for none found)   # sid: the session started on it (Send to… new)   # review:skip = never auto-reviewed   # kept in the item's comment: <!-- t:id pri:high due:2026-12-01 … -->
 
 
 def tid(project, text):
@@ -104,7 +105,7 @@ def load_tasks():
             text = m.group(2)
             meta = dict(kv.split(":", 1) for kv in (m.group(4) or "").split())
             out.append({"id": m.group(3) or tid(project, text), "project": project, "repo": repo, "host": host,
-                        "state": STATES[m.group(1)], "text": text, "line": i, "answers": [], "notes": [],
+                        "state": "later" if STATES[m.group(1)] == "open" and meta.get("later") else STATES[m.group(1)], "text": text, "line": i, "answers": [], "notes": [],
                         **{k: meta.get(k, "") for k in META}})
     return out
 
@@ -237,6 +238,9 @@ def set_state(t, state):
         raise SystemExit(f"unknown state {state!r}")
     if state != t["state"]:
         t["done"] = today() if state in ("done", "dropped") else ""
+        t["later"] = today() if state == "later" else ""
+        if t["state"] == "later":   # brought back: its triage clock starts again
+            t["kept"] = today()
         t["ev"] = ""
         t["since"] = today() if state == "doing" else ""
         if not (t["state"] == "doing" and state == "done"):   # done keeps the session it was doing in: who did it
@@ -296,6 +300,8 @@ def edit_task(t, tasks, changes):
             t["review"] = v
         elif k == "due" and (v == "" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)):
             t["due"] = v
+        elif k == "kept" and (v == "" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)):   # keep, from triage: restarts its clock
+            t["kept"] = v
         elif k == "sid" and (v == "" or UUID_RE.fullmatch(v)):   # link the session working on it ("" unlinks)
             if v and t["state"] == "open":
                 set_state(t, "doing")
@@ -310,7 +316,7 @@ def delete_project(project):
     mine = [t for t in tasks if t["project"] == project]
     if not mine:
         raise SystemExit(f"no project {project!r}")
-    if any(t["state"] in ("open", "doing") for t in mine):
+    if any(t["state"] in ("open", "doing", "later") for t in mine):
         raise SystemExit(f"{project} still has open tasks: close or move them first")
     write_tasks([t for t in tasks if t["project"] != project])
     reviews = load_reviews()
