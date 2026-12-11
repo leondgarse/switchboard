@@ -102,6 +102,13 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
 - **The shared format** is what `room todo format` prints (`room/room_todo.py`'s `FORMAT`; `room/deploy.sh` writes it to
   `tasks/TODO_FORMAT.md`), so hosts without this repo have it too. To have sessions keep a repo's board in it, add one
   line to that repo's `CLAUDE.md`: `Keep TODO.md in the format `room todo format` prints; pick and close items with `room todo`.`
+- **Weekly report** (`tasks.py weekly [YYYY-MM-DD]`, Markdown on stdout, Monday to Sunday of that date's week): your
+  tasks done that week by project (a review's title stands in for a note that is very short or long), repo TODO
+  items whose Done date falls in it, your own commits on every host (author = that checkout's git `user.name` or
+  `user.email`; a commit on two hosts counts once; a folder holding only commits already listed shows as an alias),
+  what is in progress, ★ or due, and the open items of a project named "Weekly Report" as notes. In progress and next
+  are today's state, also for an earlier week. It is a cross-project overview; case-demos' weekly-report tool writes
+  each project's own report for the Wednesday meeting.
 
     python3 tasks/tasks.py add|set|edit|review|send|collect …   (the tab drives these too)
 

@@ -18,6 +18,8 @@
                                             (with `room todo ready/claim/done`, until nothing is left to pick)
   tasks.py review [<id>…] [--all]           ask Claude whether new tasks are clear + for a short proposal
                                             (--bg: start it detached and return at once)
+  tasks.py weekly [YYYY-MM-DD]              the week's report as Markdown: tasks and repo TODO items done, commits
+                                            on every host, in progress and next, open notes of a "Weekly Report" project
   tasks.py collect                          read tasks.md and the repos' TODO.md files into tasks.js
 
 Reviews run `claude -p` locally in the task's repo, with read-only tools (Read, Grep, Glob) and the room hooks
@@ -737,6 +739,153 @@ def send(task_id, to=None):
 
 
 # ---- output for the page ---------------------------------------------------------------------------------
+# ---- weekly report ---------------------------------------------------------------------------------------------
+REPORT_PROJECT = "weekly report"   # open tasks of a project by this name are notes for the report, listed under "Also"
+DONE_DATE_RE = re.compile(r"\((\d{4}-\d{2}-\d{2})\)\s*$")   # a TODO Done item ends with its date
+GIT_SEP = "\x1f"
+
+
+def week_of(day):
+    """(monday, sunday) as YYYY-MM-DD for the ISO week holding day (YYYY-MM-DD)."""
+    t = time.strptime(day, "%Y-%m-%d")
+    mon = time.mktime(t) - t.tm_wday * 86400 + 3600 * 12   # noon, so a DST change can't move the date
+    return time.strftime("%Y-%m-%d", time.localtime(mon)), time.strftime("%Y-%m-%d", time.localtime(mon + 6 * 86400))
+
+
+def git_logs_script(since, until):
+    """Shell: for every repo under ~/workspace, a header (folder, your git name and email there) and its commits in
+    [since, until] on any branch."""
+    fmt = GIT_SEP.join(["%H", "%ad", "%an", "%ae", "%s"])
+    return ('for d in "$HOME"/workspace/*/.git; do [ -e "$d" ] || continue; r=$(dirname "$d"); '
+            'printf "\\036%s\\037%s\\037%s\\n" "$(basename "$r")" "$(git -C "$r" config user.name)" '
+            '"$(git -C "$r" config user.email)"; '
+            f'git -C "$r" log --all --no-merges --date=short --since={since}T00:00 --until={until}T23:59:59 '
+            f'--format={shlex.quote(fmt)} 2>/dev/null; done; true')
+
+
+def week_commits(since, until):
+    """({repo: {hash: (date, subject, {hosts})}}, {repo: [other folder names with the same commits]}, [hosts not reached]):
+    your own commits (author = that checkout's git user.name or user.email) on every host's ~/workspace. A commit on
+    two hosts counts once; a folder whose commits all show under another one is listed as that one's alias."""
+    out, down = {}, []
+
+    def one(host, target):
+        script = git_logs_script(since, until)
+        cmd = ["/usr/bin/ssh"] + SSH_OPTS + [target, script] if target else ["sh", "-c", script]
+        try:
+            return host, subprocess.run(cmd, capture_output=True, text=True, errors="ignore", timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return host, None
+
+    with ThreadPoolExecutor(4) as ex:
+        runs = list(ex.map(lambda hv: one(*hv), hosts().items()))
+    for host, r in runs:
+        if r is None or r.returncode == 255:
+            down.append(host)
+            continue
+        for part in r.stdout.split("\x1e")[1:]:
+            head, _, body = part.partition("\n")
+            repo, *me = head.split(GIT_SEP)
+            me = {x.lower() for x in me if x}
+            for line in body.splitlines():
+                h, date, name, email, subject = (line.split(GIT_SEP, 4) + [""] * 5)[:5]
+                if h and (name.lower() in me or email.lower() in me):
+                    c = out.setdefault(repo, {}).setdefault(h, (date, subject, set()))
+                    c[2].add(host)
+    seen, commits, aliases = {}, {}, {}
+    for repo, cs in sorted(out.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        owner = {seen.get(h) for h in cs}
+        if len(owner) == 1 and None not in owner:   # every commit already listed under one folder
+            aliases.setdefault(owner.pop(), []).append(repo)
+            continue
+        commits[repo] = {h: c for h, c in cs.items() if h not in seen}
+        for h in cs:
+            seen.setdefault(h, repo)
+    return {r: c for r, c in commits.items() if c}, aliases, down
+
+
+def weekly(day=None, commits_per_repo=6):
+    """The week's report as Markdown: your tasks done, repo TODO items done, commits by repo, what is in progress
+    and next, and the open notes of a "Weekly Report" project."""
+    since, until = week_of(day or today())
+    tasks, reviews = load_tasks(), load_reviews()
+    inweek = lambda d: bool(d) and since <= d <= until
+
+    def label(t):
+        text = clean(t["text"])
+        title = (reviews.get(t["id"]) or {}).get("title", "")
+        return title if title and (len(text) > 140 or len(text) < 25) else text   # a short or rambling note reads better as its review title
+
+    def by_project(ts):
+        g = {}
+        for t in ts:
+            g.setdefault(t["project"], []).append(t)
+        return g
+
+    notes = [t for t in tasks if t["project"].lower() == REPORT_PROJECT and t["state"] in ("open", "doing")]
+    mine = [t for t in tasks if t["project"].lower() != REPORT_PROJECT]
+    done = [t for t in mine if t["state"] == "done" and inweek(t["done"])]
+    doing = [t for t in mine if t["state"] == "doing"]
+    nxt = [t for t in mine if t["state"] == "open" and (t["pri"] == "high" or inweek(t["due"]) or
+                                                        (t["due"] and t["due"] < until))]
+    added = [t for t in mine if inweek(t["added"]) and t["state"] == "open"]
+
+    remote = {t["repo"].split("/")[0]: t["host"] for t in tasks if t.get("host") and t["repo"] and ssh_target(t["host"])}
+    todo_done = {}
+    for f in repo_todos(remote):
+        for i in f["items"]:
+            m = DONE_DATE_RE.search(i.get("md", ""))
+            if i["state"] == "done" and m and inweek(m.group(1)):
+                todo_done.setdefault(f["repo"], []).append(i["text"].split(". ")[0].rstrip(".") if i["text"] else "")
+    commits, aliases, down = week_commits(since, until)
+
+    L = [f"# Weekly report: {since} to {until}", ""]
+    L.append(f"{len(done)} task(s) done, {sum(map(len, todo_done.values()))} repo TODO item(s) done, "
+             f"{sum(map(len, commits.values()))} commit(s) of yours in {len(commits)} repo(s); "
+             f"{len(doing)} in progress, {len(added)} new task(s) still open.")
+    if down:
+        L.append(f"Not reached, so their commits are missing: {', '.join(down)}.")
+    L.append("")
+    L.append("## Done")
+    for p, ts in by_project(done).items():
+        L.append(f"**{p}**")
+        L += [f"- {label(t)}" for t in sorted(ts, key=lambda t: t["done"])]
+        L.append("")
+    if not done:
+        L += ["Nothing ticked off on the board this week.", ""]
+    if todo_done:
+        L.append("## Repo TODO items done")
+        for repo, items in sorted(todo_done.items()):
+            L.append(f"**{repo}**")
+            L += [f"- {x}" for x in items]
+            L.append("")
+    if commits:
+        L.append("## Commits by repo")
+        for repo, cs in sorted(commits.items(), key=lambda kv: -len(kv[1])):
+            hs = sorted(set().union(*(h for _, _, h in cs.values())))
+            also = f"; also as {', '.join(aliases[repo])}" if repo in aliases else ""
+            L.append(f"**{repo}**: {len(cs)} commit(s) ({', '.join(hs)}{also})")
+            for d, s, _ in sorted(cs.values(), reverse=True)[:commits_per_repo]:
+                L.append(f"- {d[5:]} {s[:140]}")
+            if len(cs) > commits_per_repo:
+                L.append(f"- … and {len(cs) - commits_per_repo} more")
+            L.append("")
+    if doing or nxt:
+        L.append("## In progress and next")
+        for t in doing:
+            L.append(f"- doing ({t['project']}): {label(t)}" + (f", since {t['since']}" if t["since"] else ""))
+        for t in nxt:
+            if t not in doing:
+                tag = "★ " if t["pri"] == "high" else ""
+                L.append(f"- {tag}{t['project']}: {label(t)}" + (f", due {t['due']}" if t["due"] else ""))
+        L.append("")
+    if notes:
+        L.append("## Also")
+        L += [f"- {t['text']}" for t in notes]
+        L.append("")
+    return "\n".join(L).rstrip() + "\n"
+
+
 def collect():
     tasks = load_tasks()
     remote = {}
@@ -801,6 +950,8 @@ def main():
         print("reviewing in the background")
     elif cmd == "review":
         review([x for x in a if not x.startswith("--")] or None, "--all" in a)
+    elif cmd == "weekly":   # weekly [YYYY-MM-DD]: the report for that date's week (Mon–Sun), as Markdown
+        print(weekly(a[0] if a else None), end="")
     elif cmd == "collect":
         d = collect()
         print(f"{len(d['tasks'])} tasks, {sum(len(f['items']) for f in d['todos'])} items in {len(d['todos'])} TODO files")
