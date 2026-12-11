@@ -5,8 +5,6 @@ Open work on the repo map, the Tasks tab, `room` and `room todo`. Format: `room 
 ## In progress
 
 ## Next
-- [ ] **Triage view for tasks that stopped moving.** One list: open tasks with review questions not answered (7 today), open 14 days with no change (11, all from the 11-26 Todoist import), doing for 3+ days (fleet numbers, since 12-07); each with keep / later / drop. Personal tasks get a `later` state like TODO files, not counted as open.
-  - Why: done tasks take 0–8 days (one 14); nothing older than 14 days has moved, so these are decisions, not work.
 - [ ] **Weekly report in the Tasks tab.** A Weekly button shows `tasks.py weekly` for a chosen week with Copy; the period can be Mon–Sun or meeting to meeting (Wednesday), as case-demos' weekly-report uses. Commit the CLI first.
   - Why: the "weekly report from switchboard" task (12-11); the CLI works (this week: 17 tasks, 184 own commits on 3 hosts).
 - [ ] **Review flags a likely duplicate.** The review prompt gets the project's open and recently closed task titles and says when the new note repeats one.
@@ -23,6 +21,8 @@ Open work on the repo map, the Tasks tab, `room` and `room todo`. Format: `room 
 
 ## Done
 
+- [x] **Triage view for tasks that stopped moving.** One list: open tasks with review questions not answered (7 today), open 14 days with no change (11, all from the 11-26 Todoist import), doing for 3+ days (fleet numbers, since 12-07); each with keep / later / drop. Personal tasks get a `later` state like TODO files, not counted as open. — 552938d, browser-checked in Edge (2026-12-11) (2026-12-11)
+  - Why: done tasks take 0–8 days (one 14); nothing older than 14 days has moved, so these are decisions, not work.
 - [x] **Closing a task records where it was done.** Ticking one offers the linked session's commits in the repo since the task was added (or a typed note) and keeps it as `ev:` in the comment, as `room todo done` does; the weekly report prints it. — 839b1eb, browser-checked in Edge (2026-12-11) (2026-12-11)
   - Why: 44 tasks done with no record of what shipped, so a report can only repeat their titles.
 - [x] **Link a task to the session already working it.** A task whose text holds `claude --resume <uuid>` (2 today), or one picked from the session list on its line, gets `sid:` and shows that session's status, as Send to… does; the id leaves the task text. — dd60374, browser-checked in Edge (2026-12-11) (2026-12-11)
