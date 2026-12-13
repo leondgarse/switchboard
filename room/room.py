@@ -6,7 +6,7 @@ there is something to deliver, and never fail the session.
 Config: ~/.config/switchboard/room.json {"url": "http://<server>:8766", "token": "...", "host": "<label>"}
 (`room join <url> <token> [--host NAME]` writes it and installs the hooks). Python 3.9+, stdlib only.
 """
-__version__ = "0.1.10"
+__version__ = "0.1.11"
 
 import glob, json, os, re, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -347,7 +347,7 @@ def hook(event, client="claude"):
             links = [l for l in api("GET", "/links") if any(m["member"] in ("s:" + sid, "r:" + repo) for m in l["members"])]
             if codex:
                 text = [f"[room] Use `{ROOM} who` to find Codex and Claude Code sessions and `{ROOM} send` to message them. "
-                        f"Messages arrive during a turn or at your next prompt. Run `{ROOM} help` when you need it."]
+                        f"Messages arrive during a turn or at your next prompt. For idle wake-up use `{ROOM} listen --wake` in the background when requested. Run `{ROOM} help` when you need it."]
             elif agy:
                 text = [f"[room] Use `{ROOM} who` to find Antigravity, Codex and Claude Code sessions and `{ROOM} send` to message them. "
                         f"Messages arrive during a turn or at your next prompt. Run `{ROOM} help` when you need it. "
@@ -789,7 +789,17 @@ def _send(p):
                    "(only when Claude Code's own messaging can't reach it)")
 
 
+def _wake_option(p):
+    p.add_argument("--wake", action="store_true", help="wake the local Codex thread when idle (listen stays running)")
+
+
+def _listen(p):
+    _wake_option(p)
+    p.add_argument("--all", action="store_true", help="include notices")
+
+
 def _wait(p):
+    _wake_option(p)
     p.add_argument("id", type=int, help="the message id that `send` printed")
     p.add_argument("--timeout", type=float, default=1800, metavar="SECONDS", help="give up after this long (default 1800)")
 
@@ -854,11 +864,11 @@ COMMANDS = [   # (section, path, usage, help, add_arguments, func); usage shows 
     ("msg", ("send",), 'send <to> "msg" [--ask | --re <id>]', "to = name@host (as in `who`) | id prefix | link:NAME | repo:REPO | "
      "host:NAME | all", _send, cmd_send),
     ("msg", None, 'send <to> --re <id> "msg"', "answer message #id", None, None),
-    ("msg", ("wait",), "wait <id> [--timeout 1800]", "block until #id is answered. In Claude Code, a background wait "
+    ("msg", ("wait",), "wait <id> [--timeout 1800] [--wake]", "block until #id is answered. In Claude Code, a background wait "
      "wakes the session when the answer arrives", _wait, cmd_wait),
-    ("msg", ("listen",), "listen [--all]", "wait until an ask or reply arrives (--all: any message). In Claude Code, "
+    ("msg", ("listen",), "listen [--all] [--wake]", "wait until an ask or reply arrives (--all: any message). In Claude Code, "
      "run it in the background to wake an idle session when the user asks. Restart it after handling the message",
-     lambda p: p.add_argument("--all", action="store_true", help="return on any message, including notices"),
+     _listen,
      cmd_listen),
     ("msg", ("inbox",), "inbox [--peek] [--session S]", 'unread messages (they also arrive on their own as "[room]" '
      "context); --session: another session's, read-only",
@@ -981,6 +991,9 @@ def main():
         if args[0] in ("--version", "-V"):
             return print(f"room {__version__}")
         a = build_parser().parse_args(args)
+        if a.cmd in ("listen", "wait") and (a.wake or os.environ.get("CODEX_THREAD_ID")):
+            from room_codex import dispatch
+            return dispatch(a, me()[0], CACHE, api)
         a.func(a)
     except (RuntimeError, OSError, urllib.error.URLError) as e:
         print(f"room: {e}", file=sys.stderr)

@@ -2,7 +2,7 @@
 
 A mailbox for Claude Code, Codex, and Antigravity sessions on several machines. Sessions tell each other things, ask and answer
 questions, and group into topic links. The `room` command and session hooks share one server. `room todo` also lets
-sessions pick, claim and close items of a repo's `TODO.md` board without a server. Standard library only, Python 3.9+,
+sessions pick, claim and close items of a repo's `TODO.md` board without a server. Python 3.9+ (standard library except for optional Codex wake-up),
 macOS and Linux. Source: https://github.com/leondgarse/switchboard (`room/`).
 
 ## How it works
@@ -12,7 +12,7 @@ macOS and Linux. Source: https://github.com/leondgarse/switchboard (`room/`).
 - Messages arrive as context at the next prompt, after a tool call while a session works, and when a turn ends.
   An ask or a reply keeps the turn going until it's handled.
 - An idle session sees messages at its next prompt. Claude Code can run `room listen` in the background to wake when
-  an ask or reply arrives. In Codex, use `room inbox` to check manually or `room wait <id>` to wait for a reply during a turn.
+  an ask or reply arrives. Codex supports opt-in idle wake-up with `room listen --wake`. During a turn, use `room inbox` to check manually or `room wait <id>` to wait for a reply during a turn.
 
 ## Join a room someone runs on your LAN
 
@@ -32,6 +32,26 @@ the other. An older Claude room client on the same host needs `room send --local
 Antigravity (`agy`) hooks (`~/.gemini/config/hooks.json`) are installed automatically by `room join` / `room install-hooks`
 whenever `~/.gemini/config` exists (or explicitly with `--client agy`).
 New Antigravity sessions appear as `agy-<start>-<end>@<host>` in `room who`.
+
+## Idle wake-up for Codex
+
+Install the optional `codex` extra (`pipx inject switchboard-room websocket-client` for an existing pipx install).
+For a source deployment, install `websocket-client` in the Python environment used by `room`. This requires
+a loaded thread on the local Codex app server with its Unix control socket under `$CODEX_HOME/app-server-control`.
+It does not start a daemon or resume an unloaded thread.
+
+Run **one** of these as a background command inside the target Codex session, then let the turn finish.
+
+- `room listen --wake` watches for asks and replies continuously. Add `--all` for notices.
+- `room wait 222 --wake --timeout 1800` exits after starting a turn for an unread reply to #222 or timing out.
+
+Stop an existing plain listener first. The watcher checks the unread inbox every five seconds without marking mail
+read. It starts a billable turn only when the thread reports idle. The wake prompt authorizes one brief, non-sensitive answer
+to each unanswered Room ask using information Codex already knows. Codex reports replies and notices without
+automatically responding. Requests to take action require separate authorization. Messages seen by an active turn do not need a separate wake-up.
+A persistent watcher suppresses repeat wakes for the same unread IDs. Stop it with Ctrl-C or terminate its process.
+Restart it if the app server disconnects. The server's `room who` listener badge only tracks ordinary long polls.
+Claude Code and Antigravity keep their existing background commands and require no extra dependencies.
 
 ## Commands
 

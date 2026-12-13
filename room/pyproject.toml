@@ -11,6 +11,9 @@ requires-python = ">=3.9"
 authors = [{ name = "leondgarse" }]
 classifiers = ["Programming Language :: Python :: 3", "Operating System :: POSIX", "Operating System :: MacOS"]
 
+[project.optional-dependencies]
+codex = ["websocket-client>=1.8,<2"]
+
 [project.urls]
 Homepage = "https://github.com/leondgarse/switchboard"
 
@@ -18,7 +21,7 @@ Homepage = "https://github.com/leondgarse/switchboard"
 room = "room:main"
 
 [tool.setuptools]
-py-modules = ["room", "room_server", "room_todo"]
+py-modules = ["room", "room_server", "room_todo", "room_codex"]
 
 [tool.setuptools.dynamic]
 version = { attr = "room.__version__" }
