@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""room: let Claude Code sessions on any host message each other through the switchboard room server.
+"""room: let Claude Code and Codex sessions message each other through the switchboard room server.
 
 Run `room help` for the commands. Hooks call `room hook <Event>`. They print nothing (no tokens) unless
 there is something to deliver, and never fail the session.
 Config: ~/.config/switchboard/room.json {"url": "http://<server>:8766", "token": "...", "host": "<label>"}
 (`room join <url> <token> [--host NAME]` writes it and installs the hooks). Python 3.9+, stdlib only.
 """
-__version__ = "0.1.9"
+__version__ = "0.1.10"
 
 import glob, json, os, re, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -14,6 +14,7 @@ from pathlib import Path
 CFG_PATH = Path(os.environ.get("ROOM_CONFIG") or Path.home() / ".config" / "switchboard" / "room.json")
 CACHE = Path.home() / ".cache" / "switchboard"
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+AGY_EDIT_TOOLS = {"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"}
 INBOX_EVERY = 15          # seconds between inbox checks from PostToolUse
 PKG = "switchboard-room"
 CHECK_EVERY = 12 * 3600   # seconds between PyPI checks for a newer room
@@ -61,9 +62,30 @@ def host_label():
 
 
 # ---- this session -------------------------------------------------------------------------------------
+# Encode the client in the mailbox ID so existing servers can route it and short ID prefixes still work.
+CODEX_SUFFIX = "-codex"
+AGY_SUFFIX = "-agy"
+
+
+def prefixed_name(sid, prefix, suffix):
+    raw = sid.removesuffix(suffix)
+    return f"{prefix}-{raw[:8]}-{raw[-8:]}"
+
+
+def session_address(sid):
+    if sid.startswith("human:") or sid.endswith(CODEX_SUFFIX) or sid.endswith(AGY_SUFFIX):
+        return sid
+    return sid[:8]
+
+
+def _claude_dir():
+    d = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(d).expanduser() if d else Path.home() / ".claude"
+
+
 def registry():
     out = {}
-    for f in glob.glob(str(Path.home() / ".claude" / "sessions" / "*.json")):
+    for f in glob.glob(str(_claude_dir() / "sessions" / "*.json")):
         try:
             d = json.loads(Path(f).read_text())
             out[int(d.get("pid") or Path(f).stem)] = d
@@ -73,9 +95,15 @@ def registry():
 
 
 def current_session():
-    """The Claude Code session this process runs under: walk up parent pids to one in ~/.claude/sessions."""
+    """Identify this Codex/Antigravity session or look up the parent Claude Code process."""
     if os.environ.get("ROOM_SESSION"):
         return {"sessionId": os.environ["ROOM_SESSION"], "cwd": None, "name": ""}   # keep its registered folder
+    if os.environ.get("CODEX_THREAD_ID"):
+        sid = os.environ["CODEX_THREAD_ID"] + CODEX_SUFFIX
+        return {"sessionId": sid, "cwd": None, "name": prefixed_name(sid, "codex", CODEX_SUFFIX)}
+    if os.environ.get("ANTIGRAVITY_CONVERSATION_ID"):
+        sid = os.environ["ANTIGRAVITY_CONVERSATION_ID"] + AGY_SUFFIX
+        return {"sessionId": sid, "cwd": None, "name": prefixed_name(sid, "agy", AGY_SUFFIX)}
     reg, pid = registry(), os.getppid()
     for _ in range(12):
         if pid in reg:
@@ -125,17 +153,17 @@ def me(required=True):
     if s:
         return s["sessionId"], s.get("name") or "", s.get("cwd")
     if required:
-        # outside Claude Code (your own shell): you are "you@<host>"
+        # Outside an agent session, your shell is "you@<host>".
         return "human:" + host_label(), "you", os.getcwd()
     return None, "", os.getcwd()
 
 
-def register(sid, name, cwd, **extra):
+def register(sid, name, cwd, *, timeout=4, **extra):
     body = {"session": sid, "host": host_label(), "name": name, "version": __version__}
     if cwd:
         body.update(cwd=cwd, repo=repo_id(git_top(cwd)))
     body.update(extra)
-    return api("POST", "/seen", body)
+    return api("POST", "/seen", body, timeout=timeout)
 
 
 # ---- formatting -------------------------------------------------------------------------------------------
@@ -161,14 +189,14 @@ def fmt_messages(msgs, sid, header=True):
     asks = [m for m in msgs if m["kind"] == "ask"]
     if asks:
         a = asks[0]
-        to = a["sender"] if a["sender"].startswith("human:") else a["sender"][:8]
+        to = session_address(a["sender"])
         lines.append(f'Answer with: {ROOM} send {to} --re {a["id"]} "<short answer>"'
                      " (if you can't answer now, say when you will).")
     else:
         rs = [m for m in msgs if m["kind"] == "reply" and not m["sender"].startswith("human:")]
         if rs:
             r = rs[-1]
-            lines.append(f'Only if the topic needs more: {ROOM} send {r["sender"][:8]} --re {r["id"]} "…" '
+            lines.append(f'Only if the topic needs more: {ROOM} send {session_address(r["sender"])} --re {r["id"]} "…" '
                          "(the other side waits for it). If it is done, don't reply.")
     return "\n".join(lines)
 
@@ -260,35 +288,74 @@ def cmd_update(a):
 
 
 # ---- hooks ----------------------------------------------------------------------------------------------
-def emit(event, text):
-    if text:
+def emit(event, text, client="claude"):
+    if not text:
+        return
+    if client == "agy":
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]}))
+    else:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
 
 
-def hook(event):
+def _record_touch(sid, path):
+    top = git_top(path) if path else None
+    if not top:
+        return []
+    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(top))
+    r = api("POST", "/touch", {"session": sid, "repo": repo_id(top), "path": rel})
+    return [f"[room] Heads-up: {o['name']}@{o['host']} also edited {repo_id(top)}/{rel} {ago(o['ts'])} ago. "
+            f"If your changes could clash, tell it: {ROOM} send {session_address(o['session'])} \"…\""
+            for o in r.get("others", [])]
+
+
+def _poll_inbox(sid, force=False):
+    stamp = CACHE / f"inbox-{sid}"
+    if force or not stamp.exists() or time.time() - stamp.stat().st_mtime > INBOX_EVERY:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        stamp.touch()
+        return fmt_messages(api("GET", f"/inbox?session={sid}"), sid)
+    return ""
+
+
+def hook(event, client="claude"):
     try:
         data = json.loads(sys.stdin.read() or "{}")
-    except ValueError:
-        data = {}
-    sid = data.get("session_id")
-    if not sid or not cfg().get("url"):
-        return
-    cwd = data.get("cwd") or os.getcwd()
-    try:
+        codex, agy = client == "codex", client == "agy"
+        sid = data.get("conversationId") if agy else data.get("session_id")
+        if not sid or not cfg().get("url"):
+            return
+        cwd = data.get("cwd") or os.getcwd()
+        name = ""
+        if codex:
+            sid += CODEX_SUFFIX
+            name = prefixed_name(sid, "codex", CODEX_SUFFIX)
+        elif agy:
+            sid += AGY_SUFFIX
+            name = prefixed_name(sid, "agy", AGY_SUFFIX)
+        if event == "SessionEnd":
+            register(sid, name or session_name(sid), cwd, ended=True, timeout=2 if codex else 4)
+            return
         # sessions that were already running when the hooks were installed register on their first event
-        mark = CACHE / f"reg-{sid}-{__version__}"   # per version, so an upgrade re-registers and `who` shows it
-        if event != "SessionStart" and not mark.exists():
-            register(sid, session_name(sid), cwd)
-            CACHE.mkdir(parents=True, exist_ok=True)
-            mark.touch()
+        mark = CACHE / f"reg-{sid}-{__version__}{'-' + name if name else ''}"
+        if event == "SessionStart" or not mark.exists():
+            register(sid, name or session_name(sid), cwd)
+            if event != "SessionStart":
+                CACHE.mkdir(parents=True, exist_ok=True)
+                mark.touch()
         if event == "SessionStart":
-            register(sid, session_name(sid), cwd)
             repo = repo_id(git_top(cwd))
             links = [l for l in api("GET", "/links") if any(m["member"] in ("s:" + sid, "r:" + repo) for m in l["members"])]
-            text = [f"[room] To message another Claude session, use Claude Code's own messaging (SendMessage). If the target "
-                    f"is unreachable that way (not in your list, e.g. on another host), use `{ROOM}`; also for links, "
-                    f"repo:/host:/all and threads others should see. Run `{ROOM} help` only when you need to. If the user "
-                    f"wants this session reachable while idle, keep `{ROOM} listen` running in the background."]
+            if codex:
+                text = [f"[room] Use `{ROOM} who` to find Codex and Claude Code sessions and `{ROOM} send` to message them. "
+                        f"Messages arrive during a turn or at your next prompt. Run `{ROOM} help` when you need it."]
+            elif agy:
+                text = [f"[room] Use `{ROOM} who` to find Antigravity, Codex and Claude Code sessions and `{ROOM} send` to message them. "
+                        f"Messages arrive during a turn or at your next prompt. Run `{ROOM} help` when you need it. "
+                        f"If the user wants this session reachable while idle, keep `{ROOM} listen` running as a background command."]
+            else:
+                text = [f"[room] Use Claude Code's SendMessage for reachable Claude peers and `{ROOM}` for Codex, "
+                        f"other Claude sessions, links and repo:/host:/all. Run `{ROOM} help` only when you need to. "
+                        f"If the user wants this session reachable while idle, keep `{ROOM} listen` running in the background."]
             for l in links:
                 text.append(f"[room] This session is in link `{l['name']}`: {l['purpose']}. Tell it (`{ROOM} send link:{l['name']} \"…\"`) "
                             "when you change something its members rely on.")
@@ -301,36 +368,52 @@ def hook(event):
             msgs = api("GET", f"/inbox?session={sid}")
             if msgs:
                 text.append(fmt_messages(msgs, sid))
-            emit(event, "\n".join(text))
+            emit(event, "\n".join(text), client)
         elif event == "UserPromptSubmit":
-            emit(event, fmt_messages(api("GET", f"/inbox?session={sid}"), sid))
+            emit(event, fmt_messages(api("GET", f"/inbox?session={sid}"), sid), client)
+        elif event == "PreInvocation" and agy:
+            out = []
+            pending = CACHE / f"touch-{sid}.txt"
+            if pending.exists():
+                try:
+                    t = pending.read_text().strip()
+                    pending.unlink()
+                    if t:
+                        out.append(t)
+                except OSError:
+                    pass
+            m = _poll_inbox(sid, force=(data.get("invocationNum", 0) == 0))
+            if m:
+                out.append(m)
+            emit(event, "\n".join(out), client)
         elif event == "PostToolUse":
+            if agy:
+                tc = data.get("toolCall") or {}
+                if tc.get("name") in AGY_EDIT_TOOLS:
+                    args = tc.get("args") or {}
+                    path = args.get("TargetFile") or args.get("AbsolutePath") or args.get("Path") or args.get("file_path")
+                    notices = _record_touch(sid, path)
+                    if notices:
+                        CACHE.mkdir(parents=True, exist_ok=True)
+                        with open(CACHE / f"touch-{sid}.txt", "a") as f:
+                            f.write("\n".join(notices) + "\n")
+                return   # Antigravity PostToolUse cannot inject context; PreInvocation delivers queued notices
             out = []
             if data.get("tool_name") in EDIT_TOOLS:
-                path = (data.get("tool_input") or {}).get("file_path") or (data.get("tool_input") or {}).get("notebook_path")
-                top = git_top(path) if path else None
-                if top:
-                    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(top))
-                    r = api("POST", "/touch", {"session": sid, "repo": repo_id(top), "path": rel})
-                    for o in r.get("others", []):
-                        out.append(f"[room] Heads-up: {o['name']}@{o['host']} also edited {repo_id(top)}/{rel} {ago(o['ts'])} ago. "
-                                   f"If your changes could clash, tell it: {ROOM} send {o['session'][:8]} \"…\"")
-            stamp = CACHE / f"inbox-{sid}"
-            if not stamp.exists() or time.time() - stamp.stat().st_mtime > INBOX_EVERY:
-                CACHE.mkdir(parents=True, exist_ok=True)
-                stamp.touch()
-                m = fmt_messages(api("GET", f"/inbox?session={sid}"), sid)
-                if m:
-                    out.append(m)
-            emit(event, "\n".join(out))
+                args = data.get("tool_input") or {}
+                out.extend(_record_touch(sid, args.get("file_path") or args.get("notebook_path")))
+            m = _poll_inbox(sid)
+            if m:
+                out.append(m)
+            emit(event, "\n".join(out), client)
         elif event == "Stop":
+            if agy and data.get("terminationReason", "NO_TOOL_CALL") != "NO_TOOL_CALL":
+                return
             # questions and answers shouldn't wait for the next prompt: keep the turn going once to handle them
             msgs = api("GET", f"/inbox?session={sid}&kinds=ask,reply")
             if msgs:
-                print(json.dumps({"decision": "block", "reason": fmt_messages(msgs, sid) +
-                                  "\nHandle these, then finish your turn as you were going to."}))
-        elif event == "SessionEnd":
-            register(sid, session_name(sid), cwd, ended=True)
+                reason = fmt_messages(msgs, sid) + "\nHandle these, then finish your turn as you were going to."
+                print(json.dumps({"decision": "continue" if agy else "block", "reason": reason}))
     except Exception:
         pass   # the room being down must never get in a session's way
 
@@ -339,7 +422,11 @@ def hook(event):
 def cmd_who(a):
     show_all = a.all
     unread = api("GET", "/unread")
-    rows = [s for s in api("GET", "/sessions") if not s["id"].startswith("human:") and
+    sessions = [s for s in api("GET", "/sessions") if not s["id"].startswith("human:")]
+    prefixes = {}
+    for s in sessions:
+        prefixes.setdefault(s["id"][:8], []).append(s["id"])
+    rows = [s for s in sessions if
             (show_all or s["state"] != "exited" or s["last_seen"] > time.time() - 86400)]
     # grouped by host (hosts with a live session first, then the most recently active); in a host live, quiet,
     # exited, each newest first
@@ -356,7 +443,12 @@ def cmd_who(a):
         print(("\n" if i else "") + f"{host}  ({live} live, {len(g)} shown)")
         for s in g:
             u = unread.get(s["id"], 0)
-            print(f"  {(s['name'] or s['id'][:8]) + '@' + s['host']:<34} {s['id'][:8]}  {s['repo'] or '-':<28} "
+            sid = s["id"]
+            short = sid[:8]
+            peers = prefixes[short]
+            while short != sid and any(other != sid and other.startswith(short) for other in peers):
+                short = sid[:len(short) + 1]
+            print(f"  {(s['name'] or short) + '@' + s['host']:<34} {short:<8}  {s['repo'] or '-':<28} "
                   f"{s.get('version') or '?':<6} {s['state']:<6} {ago(s['last_seen']):>4}{'  ✉' + str(u) if u else ''}"
                   f"{'  (' + ', '.join(s['polling']) + ')' if s.get('polling') else ''}"
                   f"{'  [' + ', '.join(s['links']) + ']' if s['links'] else ''}{'  — ' + s['status'] if s['status'] else ''}")
@@ -367,12 +459,14 @@ def cmd_who(a):
 def cmd_send(a):
     re_ = a.re
     sid, name, cwd = me()
-    if not re_ and not a.local and ":" not in a.to and a.to.lower() != "all":   # one session, not a group or human:
+    codex = sid.endswith(CODEX_SUFFIX)
+    agy = sid.endswith(AGY_SUFFIX)
+    if not codex and not agy and not sid.startswith("human:") and not re_ and not a.local and ":" not in a.to and a.to.lower() != "all":
         try:
             t = find_session(a.to)
         except Exception:
             t = None   # let the server resolve it (or say it can't)
-        if t and t["id"] != sid and t["host"] == host_label():
+        if t and t["id"] != sid and not t["id"].endswith((CODEX_SUFFIX, AGY_SUFFIX)) and t["host"] == host_label():
             print(f"not sent: {t['name'] or t['id'][:8]}@{t['host']} is on this host. Message it with Claude Code's own "
                   f"messaging (SendMessage{', name ' + t['name'] if t['name'] else ''}). Only if it isn't in your peer list (ListAgents), "
                   f"run the same command with --local.")
@@ -383,7 +477,10 @@ def cmd_send(a):
     print(f"sent #{r['id']} to {len(r['recipients'])} session(s)")
     if r.get("held"):   # older servers send no "held"
         print(f"held for {', '.join(r['held'])}: no live session there; the next one to start gets it.")
-    if not re_:
+    if codex:
+        if not re_:
+            print(f"if you need the answer now: run `{ROOM} wait {r['id']}` and read its output.")
+    elif not re_:
         print(f"if you need the answer: run `{ROOM} wait {r['id']}` as a background command now. It ends when the answer "
               "arrives and wakes this session even if it is idle; without it, you only see the answer at your next prompt.")
     else:
@@ -425,8 +522,7 @@ def cmd_wait(a):
 
 
 def cmd_listen(a):
-    """Block until a message arrives for this session, print it, exit. Run in the background, the exit wakes an idle
-    session. Never exits without a message (any exit would cost the session a turn): long-polls and retries forever."""
+    """Long-poll for a message and print it. In Claude Code, a background listener can wake the session."""
     sid, name, cwd = me()
     try:
         register(sid, name, cwd)   # so `who` and `inbox --session` know it by name even if it runs from a shell
@@ -452,8 +548,9 @@ def cmd_listen(a):
                 continue
             if rows:
                 print(fmt_messages(rows, sid))
-                print(f"Handle it, then run `{ROOM} listen{' --all' if a.all else ''}` as a background command again "
-                      "to stay reachable.")
+                flags = " --all" if a.all else ""
+                background = " as a background command" if not sid.endswith(CODEX_SUFFIX) else ""
+                print(f"Handle it, then run `{ROOM} listen{flags}`{background} again to keep listening.")
                 return
     finally:
         try:
@@ -503,26 +600,75 @@ def cmd_thread(a):
         print(f"#{m['id']} {ago(m['ts'])} {m['kind']} {who_str(m)} → {m['to_spec']}{' re #' + str(m['reply_to']) if m['reply_to'] else ''}: {m['body']}")
 
 
-def install_hooks():
-    """Add the room hooks to ~/.claude/settings.json (idempotent, keeps a backup)."""
-    path = Path.home() / ".claude" / "settings.json"
+def _client_hook_path(client):
+    if client == "agy":
+        return Path.home() / ".gemini" / "config" / "hooks.json"
+    if client == "codex":
+        codex_home = os.environ.get("CODEX_HOME")
+        return (Path(codex_home).expanduser() if codex_home else Path.home() / ".codex") / "hooks.json"
+    return _claude_dir() / "settings.json"
+
+
+def install_hooks(client=None):
+    """Install room hooks (defaults to all detected clients), keeping existing settings and a backup."""
+    import shlex
+
+    if client is None:
+        found = [c for c in ("claude", "agy", "codex") if _client_hook_path(c).parent.exists()]
+        if not found:
+            return print("no client config directories found (~/.claude, ~/.gemini/config, ~/.codex); pass --client to force")
+        return [install_hooks(c) for c in found]
+    if client == "all":
+        return [install_hooks(c) for c in ("claude", "agy", "codex")]
+
+    path = _client_hook_path(client)
+    if client == "agy":
+        settings = json.loads(path.read_text()) if path.exists() else {}
+        if path.exists():
+            bak = path.with_name(path.name + ".bak-switchboard")
+            if not bak.exists():
+                bak.write_text(path.read_text())
+        h = lambda ev: {"type": "command", "command": shlex.join([EXE, "hook", ev, "agy"]), "timeout": 5}
+        settings["switchboard-room"] = {
+            "SessionStart": [h("SessionStart")],
+            "PreInvocation": [h("PreInvocation")],
+            "PostToolUse": [{"matcher": "*", "hooks": [h("PostToolUse")]}],
+            "Stop": [h("Stop")],
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(settings, indent=2) + "\n")
+        return print(f"room hooks installed in {path}")
+
+    codex = client == "codex"
     settings = json.loads(path.read_text()) if path.exists() else {}
     if path.exists():
-        bak = path.with_name("settings.json.bak-switchboard")
+        bak = path.with_name(path.name + ".bak-switchboard")
         if not bak.exists():
             bak.write_text(path.read_text())
     hooks = settings.setdefault("hooks", {})
-    exe = EXE
-    for event, matcher in [("SessionStart", None), ("UserPromptSubmit", None), ("PostToolUse", "*"), ("Stop", None), ("SessionEnd", None)]:
+    for event in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd"):
         groups = hooks.setdefault(event, [])
-        groups[:] = [g for g in groups if not any("room hook" in h.get("command", "") for h in g.get("hooks", []))]
-        g = {"hooks": [{"type": "command", "command": f"{exe} hook {event}", "timeout": 5}]}
-        if matcher:
-            g["matcher"] = matcher
+        args = ["hook", event] + (["codex"] if codex else [])
+        for group in groups[:]:
+            for handler in group.get("hooks", [])[:]:
+                try:
+                    command = shlex.split(handler.get("command", ""))
+                except ValueError:
+                    continue
+                if command and Path(command[0]).name in ("room", "room.py") and command[1:] == args:
+                    group["hooks"].remove(handler)
+                    if not group["hooks"]:
+                        groups.remove(group)
+        g = {"hooks": [{"type": "command", "command": shlex.join([EXE, *args]),
+                        "timeout": 3 if codex and event == "SessionEnd" else 5}]}
+        if event == "PostToolUse" and not codex:
+            g["matcher"] = "*"
         groups.append(g)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(settings, indent=2) + "\n")
     print(f"room hooks installed in {path}")
+    if codex:
+        print("Open Codex and review and trust the room hooks in /hooks (CLI) or Settings > Hooks (desktop).")
 
 
 def cmd_join(a):
@@ -540,8 +686,10 @@ def cmd_join(a):
     print(f"config written: {CFG_PATH} (host label: {c['host']})")
     n = len(api("GET", "/sessions"))
     print(f"server OK: {c['url']} ({n} sessions known)")
-    install_hooks()
-    print("done: new Claude Code sessions join the room. Try `room who`.")
+    install_hooks(a.client)
+    label = {None: "detected client", "claude": "Claude Code", "codex": "Codex",
+             "agy": "Antigravity", "all": "Claude Code, Antigravity and Codex"}[a.client]
+    print(f"done: new {label} sessions join the room. Try `room who`.")
 
 
 def lan_ip():
@@ -689,18 +837,28 @@ def _serve(p):
     p.add_argument("--service", action="store_true", help="print a launchd/systemd unit that keeps it running, and exit")
 
 
+def _client(p):
+    p.add_argument("--client", choices=("claude", "codex", "agy", "all"), default=None,
+                   help="which client's hooks to install (default: detected clients)")
+
+
+def _join(p):
+    p.add_argument("url", help="the room server, e.g. http://10.0.0.5:8766")
+    p.add_argument("token")
+    p.add_argument("--host", metavar="NAME", help="this machine's label in `room who` (default: hostname)")
+    _client(p)
+
+
 COMMANDS = [   # (section, path, usage, help, add_arguments, func); usage shows in `room help`, help in both
     ("msg", ("who",), "who [--all]", "sessions (live/exited), what they do, their links", _who, cmd_who),
     ("msg", ("send",), 'send <to> "msg" [--ask | --re <id>]', "to = name@host (as in `who`) | id prefix | link:NAME | repo:REPO | "
      "host:NAME | all", _send, cmd_send),
     ("msg", None, 'send <to> --re <id> "msg"', "answer message #id", None, None),
-    ("msg", ("wait",), "wait <id> [--timeout 1800]", "block until #id is answered. Run it as a background command whenever "
-     "you need an answer, or after a reply while the topic may go on: it wakes this session when the answer or "
-     "follow-up arrives, even if idle", _wait, cmd_wait),
-    ("msg", ("listen",), "listen [--all]", "stay reachable while idle (only when the user asks): run it as a background "
-     "command; it ends when an ask or reply arrives (--all: any message), which wakes this session, and costs nothing "
-     "until then. Restart it after handling the message",
-     lambda p: p.add_argument("--all", action="store_true", help="wake for every message, not only asks and replies"),
+    ("msg", ("wait",), "wait <id> [--timeout 1800]", "block until #id is answered. In Claude Code, a background wait "
+     "wakes the session when the answer arrives", _wait, cmd_wait),
+    ("msg", ("listen",), "listen [--all]", "wait until an ask or reply arrives (--all: any message). In Claude Code, "
+     "run it in the background to wake an idle session when the user asks. Restart it after handling the message",
+     lambda p: p.add_argument("--all", action="store_true", help="return on any message, including notices"),
      cmd_listen),
     ("msg", ("inbox",), "inbox [--peek] [--session S]", 'unread messages (they also arrive on their own as "[room]" '
      "context); --session: another session's, read-only",
@@ -736,12 +894,11 @@ COMMANDS = [   # (section, path, usage, help, add_arguments, func); usage shows 
     ("update", ("update",), "update", "upgrade room on this machine (pipx, uv tool or pip, whichever installed it)",
      lambda p: None, cmd_update),
     ("update", None, "--version", "the installed version", None, None),
-    ("setup", ("join",), "join <url> <token> [--host NAME]", "write the config, check the server, install the hooks",
-     lambda p: (p.add_argument("url", help="the room server, e.g. http://10.0.0.5:8766"), p.add_argument("token"),
-                p.add_argument("--host", metavar="NAME", help="this machine's label in `room who` (default: hostname)")),
-     cmd_join),
-    ("setup", ("install-hooks",), "install-hooks", "(re)install only the hooks in ~/.claude/settings.json",
-     lambda p: None, lambda a: install_hooks()),
+    ("setup", ("join",), "join <url> <token> [--host NAME] [--client claude|codex|agy|all]",
+     "write the config, check the server, install hooks (default: detected clients)", _join, cmd_join),
+    ("setup", ("install-hooks",), "install-hooks [--client claude|codex|agy|all]",
+     "(re)install hooks for a room already configured on this machine (default: detected clients)",
+     _client, lambda a: install_hooks(a.client)),
     ("server", ("serve",), "serve [--port 8766]", "serve a room here; the first run makes a token and prints the join line",
      _serve, cmd_serve),
     ("server", None, "serve --service", "print a launchd/systemd unit that keeps it running", None, None),
@@ -814,7 +971,9 @@ def main():
     try:
         # hooks run on every tool call: no argparse on that path
         if args[:1] == ["hook"]:
-            return hook(args[1] if len(args) > 1 else "")
+            if len(args) > 1:
+                return hook(*args[1:3])
+            return
         if args[:1] == ["_check-latest"]:
             return check_latest()
         if not args or args[0] in ("help", "-h", "--help"):

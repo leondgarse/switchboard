@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "switchboard-room"
 dynamic = ["version"]
-description = "Let Claude Code sessions on any host message each other through a small room server (client and server), and pick and close items of a repo's TODO.md board"
+description = "Let Claude Code, Codex, and Antigravity sessions message each other through a small room server, and pick and close items on a repo's TODO.md board"
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "leondgarse" }]

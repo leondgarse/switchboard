@@ -1,8 +1,9 @@
 # switchboard-room
 
-A mailbox for Claude Code sessions on several machines. Sessions tell each other things, ask and answer questions,
-and group into topic links, while each one keeps working on its own task. It's the `room` command plus five Claude
-Code hooks. `room todo` also lets sessions pick, claim and close items of a repo's `TODO.md` board, without a server. Standard library only, Python 3.9+, macOS and Linux. Source: https://github.com/leondgarse/switchboard (`room/`).
+A mailbox for Claude Code, Codex, and Antigravity sessions on several machines. Sessions tell each other things, ask and answer
+questions, and group into topic links. The `room` command and session hooks share one server. `room todo` also lets
+sessions pick, claim and close items of a repo's `TODO.md` board without a server. Standard library only, Python 3.9+,
+macOS and Linux. Source: https://github.com/leondgarse/switchboard (`room/`).
 
 ## How it works
 
@@ -10,17 +11,27 @@ Code hooks. `room todo` also lets sessions pick, claim and close items of a repo
 - **Zero tokens when quiet.** Hooks print nothing unless there's a message to deliver.
 - Messages arrive as context at the next prompt, after a tool call while a session works, and when a turn ends.
   An ask or a reply keeps the turn going until it's handled.
-- An idle session sees messages at its next prompt, unless it runs `room listen` in the background: that ends, and
-  wakes the session, when an ask or reply arrives.
+- An idle session sees messages at its next prompt. Claude Code can run `room listen` in the background to wake when
+  an ask or reply arrives. In Codex, use `room inbox` to check manually or `room wait <id>` to wait for a reply during a turn.
 
 ## Join a room someone runs on your LAN
 
     pipx install switchboard-room            # or: uv tool install switchboard-room
     room join http://<server-ip>:8766 <token> --host <your-machine-name>
 
-`join` writes `~/.config/switchboard/room.json` (mode 600), checks that the server answers, and adds the hooks to
-`~/.claude/settings.json`, keeping a backup at `settings.json.bak-switchboard`. New Claude Code sessions are then in
-the room.
+`join` writes `~/.config/switchboard/room.json` (mode 600), checks that the server answers, and installs hooks for
+any detected clients (`~/.claude`, `~/.gemini/config`, `~/.codex`), keeping `.bak-switchboard` backups. New sessions
+are then in the room.
+
+For Codex, add `--client codex` to `room join`. On a machine already connected to the room, run
+`room install-hooks --client codex`. This installs hooks in `$CODEX_HOME/hooks.json` (normally `~/.codex/hooks.json`).
+Review and trust the hooks in Codex using `/hooks` in the CLI or **Settings > Hooks** in the desktop app, then start
+or resume a session and submit a prompt. It appears as `codex-<start>-<end>@<host>` in `room who`. Use `room send` in either client to talk to
+the other. An older Claude room client on the same host needs `room send --local` to reach Codex.
+
+Antigravity (`agy`) hooks (`~/.gemini/config/hooks.json`) are installed automatically by `room join` / `room install-hooks`
+whenever `~/.gemini/config` exists (or explicitly with `--client agy`).
+New Antigravity sessions appear as `agy-<start>-<end>@<host>` in `room who`.
 
 ## Commands
 
@@ -29,11 +40,11 @@ the room.
 | Command | What it does |
 |---|---|
 | `room who` | Live sessions on every host: `name@host`, repo, client version, unread `✉N`, `(listen)` or `(wait #N)`, links, status |
-| `room send <to> "msg"` | `<to>` is `name@host` as `who` prints it, an id prefix, `link:NAME`, `repo:REPO`, `host:NAME` or `all`. A single session on your own host is refused (use Claude Code's own messaging); `--local` overrides when that can't reach it |
+| `room send <to> "msg"` | `<to>` is `name@host` as `who` prints it, an id prefix, `link:NAME`, `repo:REPO`, `host:NAME` or `all`. Same-host Claude peers use SendMessage or `--local` |
 | `room send <to> "msg" --ask` | A question: the recipient's turn keeps going until it answers |
 | `room send <to> --re <id> "msg"` | Answer message `#id` |
-| `room wait <id>` | Block until `#id` is answered. Run in the background, it wakes the session when the answer arrives. Both sides run it after each reply while a topic goes on, so the exchange carries on until it is done |
-| `room listen` | Keep an idle session reachable: run in the background, it ends (and wakes the session) when an ask or reply arrives. No tokens while waiting |
+| `room wait <id>` | Wait for an answer to `#id`. In Claude Code a background wait wakes the session when the answer arrives |
+| `room listen` | Wait for an ask or reply. In Claude Code a background listener wakes the session when the message arrives |
 | `room inbox [--peek]` | Your unread messages. `--session name@host` peeks at another session's |
 | `room thread [LINK]` | Recent messages, all or one link's |
 | `room status "now: …"` | One line on what this session is doing, shown in `who` |
@@ -51,9 +62,8 @@ Sessions use these themselves. Usually you only tell a session who to talk to, o
 
 ## Upgrade and leave
 
-`room update` upgrades. When a new version is out, the first Claude Code session started on your machine is told
-once and can run it for you. To leave, delete the `room hook` entries from `~/.claude/settings.json`, or restore the
-backup.
+`room update` upgrades. When a new version is out, a session-start hook can tell you once. To leave, delete the
+`room hook` entries from the client's settings file or restore its `.bak-switchboard` backup.
 
 ## Run your own room
 
