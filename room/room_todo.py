@@ -284,15 +284,6 @@ def board_path(arg):
     raise RuntimeError(f"no TODO.md in {top}")
 
 
-def lock(path):
-    import fcntl
-    d = Path.home() / ".cache" / "switchboard"
-    d.mkdir(parents=True, exist_ok=True)
-    f = open(d / ("todo-" + hashlib.sha1(str(path.resolve()).encode()).hexdigest()[:12] + ".lock"), "w")
-    fcntl.flock(f, fcntl.LOCK_EX)
-    return f
-
-
 def whoami(room):
     s = room.current_session()
     if s:
@@ -361,7 +352,8 @@ def cmd_show(a, room):
 
 def change(a, room, op):
     path = board_path(a.file)
-    with lock(path):
+    key = hashlib.sha1(str(path.resolve()).encode()).hexdigest()[:12]
+    with room.exclusive_lock(room.CACHE / f"todo-{key}.lock"):
         b = Board(path)
         it = b.find(a.id)
         st, text = b.state(it), CLAIM.sub("", WAITING.sub("", it["text"])).rstrip()

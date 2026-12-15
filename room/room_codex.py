@@ -1,8 +1,8 @@
 """Opt-in idle wake-up for the local Codex app server. No Room message becomes a user prompt."""
-import fcntl
 import json
 import os
 import socket
+import sys
 import time
 from pathlib import Path
 from uuid import UUID
@@ -88,6 +88,13 @@ def dispatch(args, sid, cache, api):
         if not args.wake:
             return args.func(args)
         raise RuntimeError("invalid Codex thread id")
+    # Only Unix has the Codex control socket used by this watcher.
+    if sys.platform == "win32":
+        if args.wake:
+            raise RuntimeError("--wake requires a Unix Codex control socket. Use wait or listen without --wake on Windows.")
+        return args.func(args)
+
+    import fcntl
     cache.mkdir(parents=True, exist_ok=True)
     with (cache / f"wake-{sid}.lock").open("a") as lock:
         try:

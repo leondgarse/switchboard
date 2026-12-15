@@ -35,6 +35,9 @@ New Antigravity sessions appear as `agy-<start>-<end>@<host>` in `room who`.
 
 ## Idle wake-up for Codex
 
+On native Windows, use `room wait <id>` or `room listen` during an active turn.
+The `--wake` option requires a Unix Codex control socket.
+
 Install the optional `codex` extra (`pipx inject switchboard-room websocket-client` for an existing pipx install).
 For a source deployment, install `websocket-client` in the Python environment used by `room`. This requires
 a loaded thread on the local Codex app server with its Unix control socket under `$CODEX_HOME/app-server-control`.

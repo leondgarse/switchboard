@@ -264,14 +264,34 @@ def update_cmd():
     raise RuntimeError(f"can't tell how room was installed ({sys.prefix}); upgrade {PKG} with the tool you used")
 
 
+def exclusive_lock(path, *, blocking=True):
+    """Hold an exclusive lock until the returned file is closed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = path.open("a+b")
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            lock.seek(0)
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
+            except PermissionError as exc:
+                if blocking:
+                    raise
+                raise BlockingIOError("lock already held") from exc
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        return lock
+    except BaseException:
+        lock.close()
+        raise
+
+
 def cmd_update(a):
     if deployed():
         return print("room here is a copy from switchboard's deploy.sh: it is updated by running room/deploy.sh on the "
                      "machine with the switchboard repo, not from PyPI.")
-    import fcntl
-    CACHE.mkdir(parents=True, exist_ok=True)
-    with open(CACHE / "update.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)   # several sessions told at once: one upgrades, the rest find it done
+    with exclusive_lock(CACHE / "update.lock"):
         cmd = update_cmd()
         print("running: " + " ".join(cmd))
         r = subprocess.run(cmd)
@@ -529,7 +549,16 @@ def cmd_listen(a):
     except Exception:
         pass
     CACHE.mkdir(parents=True, exist_ok=True)
-    pidf = CACHE / f"listen-{sid.replace(':', '_')}.pid"
+    stem = "listen-" + sid.replace(":", "_")
+    if sys.platform == "win32":
+        # os.kill(pid, 0) can terminate the process on Windows.
+        try:
+            lock = exclusive_lock(CACHE / (stem + ".lock"), blocking=False)
+        except BlockingIOError:
+            return print("already listening for this session; nothing to do.")
+        with lock:
+            return listen_loop(a, sid)
+    pidf = CACHE / (stem + ".pid")
     try:
         old = int(pidf.read_text())
         os.kill(old, 0)
@@ -538,26 +567,30 @@ def cmd_listen(a):
     except (OSError, ValueError):
         pass
     pidf.write_text(str(os.getpid()))
-    kinds = "" if a.all else "&kinds=ask,reply"
     try:
-        while True:
-            try:
-                rows = api("GET", f"/listen?session={sid}{kinds}&timeout=600", timeout=630)
-            except Exception:
-                time.sleep(15)   # server down or restarting: wait quietly, never exit
-                continue
-            if rows:
-                print(fmt_messages(rows, sid))
-                flags = " --all" if a.all else ""
-                background = " as a background command" if not sid.endswith(CODEX_SUFFIX) else ""
-                print(f"Handle it, then run `{ROOM} listen{flags}`{background} again to keep listening.")
-                return
+        return listen_loop(a, sid)
     finally:
         try:
             if int(pidf.read_text()) == os.getpid():
                 pidf.unlink()
         except (OSError, ValueError):
             pass
+
+
+def listen_loop(a, sid):
+    kinds = "" if a.all else "&kinds=ask,reply"
+    while True:
+        try:
+            rows = api("GET", f"/listen?session={sid}{kinds}&timeout=600", timeout=630)
+        except Exception:
+            time.sleep(15)   # server down or restarting: wait quietly, never exit
+            continue
+        if rows:
+            print(fmt_messages(rows, sid))
+            flags = " --all" if a.all else ""
+            background = " as a background command" if not sid.endswith(CODEX_SUFFIX) else ""
+            print(f"Handle it, then run `{ROOM} listen{flags}`{background} again to keep listening.")
+            return
 
 
 def cmd_status(a):

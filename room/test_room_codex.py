@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +77,39 @@ class WakeTests(unittest.TestCase):
             self.assertFalse(args.wake)
             self.assertIs(args.func, room.cmd_wait if cmd[0] == "wait" else room.cmd_listen)
 
+    @patch.dict(os.environ, {"CODEX_THREAD_ID": THREAD, "ANTIGRAVITY_CONVERSATION_ID": ""})
+    @patch.object(sys, "platform", "win32")
+    def test_windows_messaging_without_fcntl(self):
+        crt = Mock()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(room, "CACHE", Path(tmp)), \
+                patch.dict(sys.modules, {"fcntl": None, "msvcrt": crt}), \
+                patch.object(room, "me", return_value=(SID, "test", tmp)), \
+                patch.object(room, "register"), patch.object(room, "fmt_messages"), \
+                patch.object(room, "api", return_value=[{"id": 6}]) as api, \
+                patch("builtins.print"), patch.object(os, "kill") as kill:
+            (Path(tmp) / f"listen-{SID}.pid").write_text("123")
+            for cmd in (["wait", "5"], ["listen", "--all"]):
+                with patch.object(sys, "argv", ["room", *cmd]):
+                    room.main()
+                self.assertTrue(api.call_args.args[1].startswith("/" + cmd[0] + "?"))
+                with self.assertRaisesRegex(RuntimeError, "Unix Codex control socket"):
+                    wake.dispatch(self.parser.parse_args(cmd + ["--wake"]), SID, Path(tmp), api)
+            kill.assert_not_called()
+            self.assertEqual(crt.locking.call_args.args[1:], (crt.LK_NBLCK, 1))
+            crt.locking.side_effect = PermissionError()
+            room.cmd_listen(self.parser.parse_args(["listen"]))
+            self.assertEqual(api.call_count, 2)
+
+    def test_exclusive_file_lock_released_on_close(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.lock"
+            with room.exclusive_lock(path):
+                with self.assertRaises(BlockingIOError):
+                    room.exclusive_lock(path, blocking=False)
+            with room.exclusive_lock(path, blocking=False):
+                pass
+
+    @unittest.skipIf(sys.platform == "win32", "Unix wake watcher")
     @patch.dict(os.environ, {"CODEX_THREAD_ID": THREAD, "ANTIGRAVITY_CONVERSATION_ID": ""})
     def test_exclusive_listener(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(wake, "Codex"), patch.object(wake, "monitor") as monitor:
