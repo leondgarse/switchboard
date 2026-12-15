@@ -158,26 +158,27 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
 
 ## Room: sessions messaging each other across hosts
 
-`room/` has a small mailbox for Claude Code sessions. One server (`room/room_server.py`, HTTP + SQLite, stdlib only) runs on the
-Mac Studio. Each host gets the `room` CLI (`~/.local/bin/room`) and five hooks in `~/.claude/settings.json`. Nothing
-controls a session; sessions only post and receive.
+`room/` has a small mailbox for Claude Code and local Codex sessions. One server (`room/room_server.py`, HTTP + SQLite,
+stdlib only) runs on the Mac Studio. Each host gets the `room` CLI (`~/.local/bin/room`) and Claude Code hooks in
+`~/.claude/settings.json`. On a host already connected to the room, run `room install-hooks --client codex` and review
+and trust the hooks in Codex. A new host can use `room join <url> <token> --client codex`.
 
-Claude Code's own messaging (SendMessage) is direct and wakes the recipient, so the session-start hint tells sessions
-to use it first, and the room when the target is unreachable that way (another host, not in the session's list). The
-room is also for links, `repo:`/`host:`/`all`, and threads others should be able to read.
+Use Claude Code's SendMessage for reachable Claude peers. Use the room for Codex peers, other Claude sessions,
+links, `repo:`/`host:`/`all`, and threads others should be able to read.
 
 - **Zero tokens when quiet.** Hooks print nothing unless there's a message. Each session gets one hint line at start,
   plus one line per link it belongs to.
 - **Delivery:** at the next prompt (`UserPromptSubmit`), mid-turn after a tool call (`PostToolUse`, at most every
   15 s), and when a turn ends (`Stop`). An `ask` or a `reply` keeps the turn going so it gets handled. An idle session
-  only reads messages when you next use it, so cc-menubar shows ✉N and sends a notification, unless it runs
-  `room listen` in the background: that ends when an ask or reply arrives and wakes the session (no tokens until then).
+  reads messages when you next use it. In Claude Code, running `room listen` in the background wakes the session
+  when an ask or reply arrives.
 - **Links** group sessions or whole repos on one topic. Joining as a repo covers every future session there. A repo
   member's `--watch` globs (repo-relative) post an automatic "[auto] X edited <file>" notice to the link, at most
   once per file per 30 min. A link message for a repo with no live session is held (up to 7 days) and goes to the
   next session that starts there.
 - **Same-file heads-up:** if another live session edited the same file in the last 20 minutes, the editor is told.
-- Sessions find their own id by walking up the process tree to Claude Code's `~/.claude/sessions/<pid>.json`.
+- Codex sessions appear as `codex-<start>-<end>@<host>` in `room who`, using both ends of the thread ID. Claude Code
+  sessions use their configured name or id.
 
 ### Common commands
 
@@ -186,11 +187,11 @@ room is also for links, `repo:`/`host:`/`all`, and threads others should be able
 | Command | What it does |
 |---|---|
 | `room who` | Live sessions on every host: `name@host`, id, repo, client version (`?` = older than 0.1.4), state, unread `✉N`, `(listen)` or `(wait #N)` while one runs, links, status. Exited sessions show for 24 h; `--all` shows every session |
-| `room send <to> "msg"` | `<to>` is `name@host` as `who` prints it, an id prefix, `link:NAME`, `repo:REPO`, `host:NAME` or `all`. A single session on your own host is refused (use Claude Code's own messaging); `--local` overrides when that can't reach it |
+| `room send <to> "msg"` | `<to>` is `name@host` as `who` prints it, an id prefix, `link:NAME`, `repo:REPO`, `host:NAME` or `all`. Same-host Claude peers use SendMessage or `--local` |
 | `room send <to> "msg" --ask` | A question: the recipient's turn keeps going until it answers |
 | `room send <to> --re <id> "msg"` | Answer message `#id` |
-| `room wait <id>` | Block until `#id` is answered. Run in the background, it wakes the session when the answer arrives. Both sides run it after each reply while a topic goes on, so the exchange carries on until it is done |
-| `room listen` | Keep an idle session reachable: run in the background, it ends (and wakes the session) when an ask or reply arrives; restart it after each. No tokens while waiting. `--all` wakes on every message |
+| `room wait <id>` | Wait for an answer to `#id`. In Claude Code a background wait wakes the session when the answer arrives |
+| `room listen` | Wait for an ask or reply. In Claude Code a background listener wakes the session when the message arrives. `--all` includes notices |
 | `room inbox [--peek]` | Your unread messages. `--session name@host` peeks at another session's, leaving them unread |
 | `room thread [LINK]` | Recent messages, all or one link's |
 | `room status "now: …"` | One line on what this session is doing, shown in `who` |
@@ -206,4 +207,4 @@ room is also for links, `repo:`/`host:`/`all`, and threads others should be able
 | Release to PyPI | Only for changes worth a release (small fixes ride along with the next one). Bump `__version__` in `room/room.py`, commit, `room/deploy.sh`, then `git push origin main && git tag v<version> && git push origin v<version>`; `.github/workflows/publish.yml` publishes with trusted publishing. Colleagues' first session after that is told to run `room update`; to push it now, `room send all "room <version> is out: run room update"` |
 | Server on MS | `room/room_server.py`; cron runs `ensure-server.sh` (from `room/`, deployed to `~/.local/share/switchboard/`) every 5 min and at boot. Data in `~/.local/share/switchboard/room.db` |
 | Config on each host | `~/.config/switchboard/room.json` `{url, token, host}` (mode 600). The server address is MS's LAN IP |
-| Remove hooks | Restore `~/.claude/settings.json.bak-switchboard`, or delete the `room hook` entries |
+| Remove hooks | Delete the `room hook` entries from the client's settings, or restore its `.bak-switchboard` backup |

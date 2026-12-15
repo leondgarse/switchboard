@@ -55,8 +55,9 @@ class Room:
         now = time.time()
         row = self.q("SELECT * FROM sessions WHERE id=?", sid)
         if not row:
-            self.db.execute("INSERT INTO sessions (id, host, name, cwd, repo, started, last_seen) VALUES (?,?,?,?,?,?,?)",
-                            (sid, host or "", name or "", cwd or "", repo or "", now, now))
+            self.db.execute("INSERT INTO sessions (id, host, name, cwd, repo, started, last_seen, ended) "
+                            "VALUES (?,?,?,?,?,?,?,?)",
+                            (sid, host or "", name or "", cwd or "", repo or "", now, now, now if ended else None))
         else:
             r = row[0]
             self.db.execute("UPDATE sessions SET host=?, name=?, cwd=?, repo=?, last_seen=?, ended=? WHERE id=?",
