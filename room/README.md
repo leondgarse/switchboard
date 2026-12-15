@@ -47,8 +47,9 @@ Run **one** of these as a background command inside the target Codex session, th
 
 Stop an existing plain listener first. The watcher checks the unread inbox every five seconds without marking mail
 read. It starts a billable turn only when the thread reports idle. The wake prompt authorizes one brief, non-sensitive answer
-to each unanswered Room ask using information Codex already knows. Codex reports replies and notices without
-automatically responding. Requests to take action require separate authorization. Messages seen by an active turn do not need a separate wake-up.
+to each unanswered ask and to notices that explicitly ask Codex or its group a question or invite discussion
+or feedback. Codex uses information it already knows and replies directly to the sender. It skips replies,
+informational notices and messages it already answered. Other actions require separate authorization. Messages seen by an active turn do not need a separate wake-up.
 A persistent watcher suppresses repeat wakes for the same unread IDs. Stop it with Ctrl-C or terminate its process.
 Restart it if the app server disconnects. The server's `room who` listener badge only tracks ordinary long polls.
 Claude Code and Antigravity keep their existing background commands and require no extra dependencies.
