@@ -6,7 +6,7 @@ there is something to deliver, and never fail the session.
 Config: ~/.config/switchboard/room.json {"url": "http://<server>:8766", "token": "...", "host": "<label>"}
 (`room join <url> <token> [--host NAME]` writes it and installs the hooks). Python 3.9+, stdlib only.
 """
-__version__ = "0.1.13"
+__version__ = "0.2.0"
 
 import glob, json, os, re, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -705,24 +705,100 @@ def install_hooks(client=None):
 
 
 def cmd_join(a):
-    """Write the config (mode 600), check the server answers, then install the hooks."""
-    host, url, token = a.host, a.url, a.token
-    if not re.match(r"https?://", url):
-        url = "http://" + url
-    c = cfg()
-    c.update(url=url.rstrip("/"), token=token, host=host or c.get("host") or socket.gethostname().split(".")[0])
-    CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(CFG_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(json.dumps(c, indent=2) + "\n")
-    os.chmod(CFG_PATH, 0o600)
-    print(f"config written: {CFG_PATH} (host label: {c['host']})")
-    n = len(api("GET", "/sessions"))
-    print(f"server OK: {c['url']} ({n} sessions known)")
+    import getpass
+    import urllib.parse
+    import room_ui
+    url = (a.url if "://" in a.url else "http://" + a.url).rstrip("/")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
+        raise RuntimeError("Expected a Room server URL such as http://10.0.0.5:8766")
+    servers, _, _ = room_ui.connections(CFG_PATH)
+    same = next((k for k, v in servers.items() if v["url"].rstrip("/") == url), None)
+    name = a.name or same or ("default" if not servers else parsed.hostname.replace(":", "-").strip("-"))
+    room_ui.validate_name(name)
+    token = a.token or getpass.getpass("Room token: ").strip()
+    entry = {"url": url, "token": token}
+    if name in servers:
+        if any(servers[name][k] != v for k, v in entry.items()):
+            raise RuntimeError(f"Server {name} already exists. Use --name with a new name.")
+        entry = servers[name]
+    # A bad invitation must never disconnect existing hooks.
+    try:
+        sessions = room_ui.get(entry, "/sessions")
+        if not isinstance(sessions, list):
+            raise ValueError
+    except (ValueError, OSError) as exc:
+        raise RuntimeError(f"Could not join {name}. Check the server address and token. Settings unchanged.") from exc
+    room_ui.select(CFG_PATH, name, entry, a.host or host_label())
+    print(f"Joined {name} ({len(sessions)} sessions). Open the viewer with room web.")
     install_hooks(a.client)
-    label = {None: "detected client", "claude": "Claude Code", "codex": "Codex",
-             "agy": "Antigravity", "all": "Claude Code, Antigravity and Codex"}[a.client]
-    print(f"done: new {label} sessions join the room. Try `room who`.")
+
+
+def cmd_servers(a):
+    import room_ui
+    servers, active, _ = room_ui.connections(CFG_PATH)
+    if not servers:
+        print("No saved servers. Try room create NAME or room join URL.")
+    for name, server in servers.items():
+        print("*" if name == active else " ", name, server["url"], "(hosted here)" if "db" in server else "")
+
+
+def cmd_use(a):
+    import room_ui
+    room_ui.select(CFG_PATH, a.name)
+    print(f"CLI and hooks now use {a.name}.")
+
+
+def cmd_web(a):
+    import room_ui
+    room_ui.web(CFG_PATH, a.port)
+
+
+def named_server(a, create):
+    import room_ui, room_server, secrets
+    servers, _, _ = room_ui.connections(CFG_PATH)
+    name = a.name
+    room_ui.validate_name(name)
+    if create:
+        if name in servers:
+            raise RuntimeError(f"Server {name} already exists. Use room serve {name} to restart a local server.")
+        port = a.port
+        if not 1 <= port <= 65535:
+            raise RuntimeError("Choose a port between 1 and 65535.")
+        for other, saved in servers.items():
+            if saved.get("port") == port or saved["url"].rstrip("/") in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+                raise RuntimeError(f"Port {port} is saved for {other}. Choose another with --port.")
+        db = Path.home() / ".local" / "share" / "switchboard" / "rooms" / (name + ".db")
+        if db.exists():
+            raise RuntimeError(f"{db} already exists. Choose another name.")
+        addr = "127.0.0.1" if a.bind == "0.0.0.0" else a.bind
+        entry = dict(url=f"http://{addr}:{port}", token=secrets.token_urlsafe(24), db=str(db), port=port, bind=a.bind)
+    else:
+        entry = servers.get(name)
+        if not entry or "db" not in entry:
+            raise RuntimeError(f"No local server named {name}. Try room servers.")
+        if a.db or a.port is not None:
+            raise RuntimeError("A named server uses its saved port and database. Run room serve NAME.")
+        port = entry["port"]
+        a.bind = a.bind or entry["bind"]
+        if not Path(entry["db"]).is_file():
+            raise RuntimeError(f"Missing database for {name}. Check {entry['db']} before restarting.")
+    # Bind first so a busy port leaves the current connection untouched.
+    with room_server.ThreadingHTTPServer((a.bind, port), room_server.Handler) as srv:
+        room_server.Handler.room = room_server.Room(entry["db"])
+        room_server.Handler.token = entry["token"]
+        if create:
+            room_ui.select(CFG_PATH, name, entry, host_label())
+            install_hooks(a.client)
+        print(f"Hosting {name} on port {port}. Restart with room serve {name}.")
+        print("Run room web in another terminal to view messages.")
+        if a.bind not in ("127.0.0.1", "localhost"):
+            addr = lan_ip() if a.bind == "0.0.0.0" else a.bind
+            secret = entry["token"] if sys.stdout.isatty() else "<token>"
+            print("Share only on a trusted LAN. Anyone with this token can read and send messages.")
+            print(f"room join http://{addr}:{port} {secret} --name {name}")
+        print("Ctrl-C to stop.", flush=True)
+        srv.serve_forever()
 
 
 def lan_ip():
@@ -764,12 +840,30 @@ WantedBy=default.target
 
 
 def cmd_serve(a):
-    port = a.port
+    import room_ui, room_server, secrets
+    servers, _, c = room_ui.connections(CFG_PATH)
+    port = a.port or 8766
+    if a.service and a.name and "db" not in servers.get(a.name, {}):
+        raise RuntimeError(f"No local server named {a.name}. Try room servers.")
     if a.service:
         tpl = SERVICE_MAC if sys.platform == "darwin" else SERVICE_LINUX
-        return print(tpl.format(exe=EXE, port=port, log=Path.home() / ".local" / "share" / "switchboard" / "server.log"))
-    import room_server, secrets
-    c = cfg()
+        if a.name:
+            room_ui.validate_name(a.name)
+            tpl = tpl.replace("<string>--port</string><string>{port}</string>", "<string>{name}</string>")
+            tpl = tpl.replace("serve --port {port}", "serve {name}")
+            tpl = tpl.replace("com.switchboard.room", "com.switchboard.room.{name}").replace("switchboard-room.service", "switchboard-room-{name}.service")
+        return print(tpl.format(exe=EXE, port=port, name=a.name, log=Path.home() / ".local" / "share" / "switchboard" / "server.log"))
+    if a.name:
+        return named_server(a, False)
+    # A pre-existing service must keep its original key even after room use.
+    if c.get("servers") and not os.environ.get("ROOM_TOKEN"):
+        legacy = servers.get("default", {})
+        if "db" in legacy or not legacy:
+            raise RuntimeError("Run room serve NAME to restart a local server, or room create NAME.")
+        c = legacy
+    a.bind = a.bind or "0.0.0.0"
+    if not os.environ.get("ROOM_TOKEN") and c.get("token") and not c.get("url", "").startswith(("http://127.0.0.1:", "http://localhost:")):
+        raise RuntimeError("This client is connected to another server. Use room create NAME for a fresh token.")
     if not os.environ.get("ROOM_TOKEN") and not c.get("token"):
         # first run: this machine becomes the server and also a member of its own room
         c.update(token=secrets.token_urlsafe(24), url=f"http://127.0.0.1:{port}",
@@ -873,9 +967,17 @@ def cmd_todo(op):
     return run
 
 
+def _create(p):
+    p.add_argument("name")
+    p.add_argument("--port", type=int, default=8766)
+    p.add_argument("--bind", default="0.0.0.0", help="default LAN; use 127.0.0.1 for this machine only")
+    _client(p)
+
+
 def _serve(p):
-    p.add_argument("--port", type=int, default=8766, help="default 8766")
-    p.add_argument("--bind", default="0.0.0.0", metavar="ADDR", help="address to listen on (default 0.0.0.0: the LAN)")
+    p.add_argument("name", nargs="?", help="restart a server made with room create")
+    p.add_argument("--port", type=int, help="default 8766")
+    p.add_argument("--bind", metavar="ADDR", help="address to listen on (default 0.0.0.0: the LAN)")
     p.add_argument("--db", metavar="PATH", help="SQLite file (default ~/.local/share/switchboard/room.db)")
     p.add_argument("--service", action="store_true", help="print a launchd/systemd unit that keeps it running, and exit")
 
@@ -887,7 +989,8 @@ def _client(p):
 
 def _join(p):
     p.add_argument("url", help="the room server, e.g. http://10.0.0.5:8766")
-    p.add_argument("token")
+    p.add_argument("token", nargs="?", help="prompt privately if omitted")
+    p.add_argument("--name", help="save this server under a local name")
     p.add_argument("--host", metavar="NAME", help="this machine's label in `room who` (default: hostname)")
     _client(p)
 
@@ -937,14 +1040,20 @@ COMMANDS = [   # (section, path, usage, help, add_arguments, func); usage shows 
     ("update", ("update",), "update", "upgrade room on this machine (pipx, uv tool or pip, whichever installed it)",
      lambda p: None, cmd_update),
     ("update", None, "--version", "the installed version", None, None),
-    ("setup", ("join",), "join <url> <token> [--host NAME] [--client claude|codex|agy|all]",
-     "write the config, check the server, install hooks (default: detected clients)", _join, cmd_join),
+    ("setup", ("create",), "create NAME [--port 8766]", "start a separate server, select it and print an invitation",
+     _create, lambda a: named_server(a, True)),
+    ("setup", ("servers",), "servers", "list saved servers (* is used by CLI and hooks)", lambda p: None, cmd_servers),
+    ("setup", ("use",), "use NAME", "switch the CLI and hooks to a saved server", lambda p: p.add_argument("name"), cmd_use),
+    ("setup", ("web",), "web [--port 8767]", "view Room messages in your browser on this machine",
+     lambda p: p.add_argument("--port", type=int, help="default 8767, or a free port if busy"), cmd_web),
+    ("setup", ("join",), "join <url> [token] [--name NAME] [--host NAME] [--client claude|codex|agy|all]",
+     "check the server, save it, install hooks (default: detected clients)", _join, cmd_join),
     ("setup", ("install-hooks",), "install-hooks [--client claude|codex|agy|all]",
      "(re)install hooks for a room already configured on this machine (default: detected clients)",
      _client, lambda a: install_hooks(a.client)),
-    ("server", ("serve",), "serve [--port 8766]", "serve a room here; the first run makes a token and prints the join line",
+    ("server", ("serve",), "serve [NAME] [--port 8766]", "serve a room here; the first run makes a token and prints the join line",
      _serve, cmd_serve),
-    ("server", None, "serve --service", "print a launchd/systemd unit that keeps it running", None, None),
+    ("server", None, "serve [NAME] --service", "print a launchd/systemd unit that keeps it running", None, None),
 ]
 
 
@@ -1028,7 +1137,9 @@ def main():
             from room_codex import dispatch
             return dispatch(a, me()[0], CACHE, api)
         a.func(a)
-    except (RuntimeError, OSError, urllib.error.URLError) as e:
+    except KeyboardInterrupt:
+        return
+    except (RuntimeError, OSError, urllib.error.URLError, ValueError) as e:
         print(f"room: {e}", file=sys.stderr)
         sys.exit(1)
 

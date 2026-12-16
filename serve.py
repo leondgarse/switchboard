@@ -14,14 +14,20 @@ GET  /api/insights                    -> the Insights tab's state (insights/insi
 POST /api/insights {args: [...]}      -> insights.py run|sync|preview|apply|deny|keep
 Each save re-renders graph.js and the vault (no rescan).
 """
-import json, os, subprocess, sys, threading, time, urllib.parse, urllib.request
+import json, os, subprocess, sys, threading, time, urllib.parse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8767
+sys.path.insert(0, str(HERE / "room"))
+import room_ui
+
+ROOM_CONFIG = Path(os.environ.get("ROOM_CONFIG") or Path.home() / ".config" / "switchboard" / "room.json")
+PORT = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv) > 1 else 8767
 PUBLIC = {"/": "index.html", "/index.html": "index.html", "/graph.js": "graph.js", "/tasks/tasks.js": "tasks/tasks.js"}
+for asset in ("room.js", "room.css"):
+    PUBLIC["/room/room_ui/" + asset] = "room/room_ui/" + asset
 TASK_CMDS = {"add", "set", "edit", "review", "collect", "send"}
 INSIGHT_CMDS = {"run", "sync", "preview", "apply", "deny", "keep"}
 SNAPSHOT = Path.home() / ".cache" / "cc-menubar" / "sessions.json"
@@ -62,18 +68,8 @@ def sessions_payload():
     return snap
 
 
-def room_state():
-    """Links, messages and unread counts from the room server (~/.config/switchboard/room.json)."""
-    try:
-        c = json.loads((Path.home() / ".config" / "switchboard" / "room.json").read_text())
-    except (OSError, ValueError):
-        return {"configured": False}
-    req = urllib.request.Request(c["url"].rstrip("/") + "/state", headers={"Authorization": "Bearer " + c.get("token", "")})
-    try:
-        with urllib.request.urlopen(req, timeout=4) as r:
-            return {"configured": True, "ok": True, **json.loads(r.read())}
-    except Exception as e:
-        return {"configured": True, "ok": False, "error": str(e)}
+def room_state(name=None):
+    return room_ui.state(ROOM_CONFIG, name)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -83,7 +79,8 @@ class Handler(SimpleHTTPRequestHandler):
             r = subprocess.run([sys.executable, str(HERE / "insights" / "insights.py"), "state"], capture_output=True, text=True, timeout=60)
             return self.json_reply(r.stdout.encode() if r.returncode == 0 else json.dumps({"error": r.stderr.strip()[-300:]}).encode())
         if path in ("/api/sessions", "/api/room"):
-            body = json.dumps(sessions_payload() if path == "/api/sessions" else room_state()).encode()
+            name = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("server", [None])[0]
+            body = json.dumps(sessions_payload() if path == "/api/sessions" else room_state(name)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -99,16 +96,15 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 sid, ids = str(body["session"]), [int(x) for x in body["ids"]]
-                c = json.loads((Path.home() / ".config" / "switchboard" / "room.json").read_text())
+                servers, active, _ = room_ui.connections(ROOM_CONFIG)
+                c = servers[body.get("server", active)]
             except Exception:
                 return self.send_error(400)
             if not sid.startswith("human:") or not ids:   # never a session's: it would never get them
                 return self.send_error(403)
             q = urllib.parse.urlencode({"session": sid, "ids": ",".join(map(str, ids))})
-            req = urllib.request.Request(c["url"].rstrip("/") + "/inbox?" + q, headers={"Authorization": "Bearer " + c.get("token", "")})
             try:
-                with urllib.request.urlopen(req, timeout=4) as r:
-                    n = len(json.loads(r.read()))
+                n = len(room_ui.get(c, "/inbox?" + q))
             except Exception as e:
                 return self.send_error(502, str(e))
             out = json.dumps({"ok": True, "read": n}).encode()

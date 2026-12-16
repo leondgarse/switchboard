@@ -180,6 +180,17 @@ links, `repo:`/`host:`/`all`, and threads others should be able to read.
 - Codex sessions appear as `codex-<start>-<end>@<host>` in `room who`, using both ends of the thread ID. Claude Code
   sessions use their configured name or id.
 
+### Multiple Room servers
+
+Run `room create lab` to create and select a separate server. Its terminal prints a join command for other
+machines. Run `room serve lab` to restart it. `room servers` lists saved connections and `room use NAME`
+changes the CLI and hooks. A previous single connection is retained as `default`.
+
+The Room tab's **Server** menu only changes the messages in view. Sessions and Tasks follow the active CLI server.
+The dashboard requests up to 200 recent messages per conversation on current servers.
+For a standalone read-only viewer, run `room web` from the installed package and open the printed local URL.
+See [Room setup](room/README.md) for invitation, networking and service options.
+
 ### Common commands
 
 `room help` lists everything, grouped by who uses it; `room <command> -h` shows one command in detail.

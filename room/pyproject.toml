@@ -21,7 +21,11 @@ Homepage = "https://github.com/leondgarse/switchboard"
 room = "room:main"
 
 [tool.setuptools]
+packages = ["room_ui"]
 py-modules = ["room", "room_server", "room_todo", "room_codex"]
+
+[tool.setuptools.package-data]
+room_ui = ["*.html", "*.css", "*.js"]
 
 [tool.setuptools.dynamic]
 version = { attr = "room.__version__" }

@@ -183,6 +183,40 @@ class Room:
             out.setdefault(r["session"], []).append(r["msg"])
         return out
 
+    def conversation_messages(self, limit=200):
+        """Newest messages per conversation for the dashboard, newest first overall."""
+        # A DM has one delivery. Use its original recipient even if to_spec was a
+        # name or an id prefix. Rank only keys so the sort doesn't copy bodies.
+        return self.q("""
+            WITH routes AS (
+                SELECT id, sender,
+                    CASE WHEN link IS NOT NULL THEN 'link'
+                         WHEN to_spec = 'all' OR to_spec GLOB 'host:*' OR to_spec GLOB 'repo:*' THEN 'broadcast'
+                         ELSE 'dm' END AS kind,
+                    link, to_spec
+                FROM messages
+            ), targets AS (
+                SELECT id, sender, kind,
+                    CASE kind WHEN 'link' THEN link WHEN 'broadcast' THEN to_spec
+                         ELSE COALESCE((SELECT session FROM deliveries WHERE msg = routes.id LIMIT 1), to_spec)
+                    END AS target
+                FROM routes
+            ), ranked AS (
+                SELECT id, CASE WHEN kind = 'dm' THEN target END AS recipient_id,
+                    row_number() OVER (
+                        PARTITION BY kind,
+                            CASE WHEN kind = 'dm' THEN min(sender, target) ELSE target END,
+                            CASE WHEN kind = 'dm' THEN max(sender, target) END
+                        ORDER BY id DESC
+                    ) AS position
+                FROM targets
+            )
+            SELECT m.*, s.name AS sender_name, s.host AS sender_host, r.recipient_id
+            FROM ranked r JOIN messages m ON m.id = r.id
+            LEFT JOIN sessions s ON s.id = m.sender
+            WHERE r.position <= ? ORDER BY m.id DESC
+        """, limit)
+
     def thread(self, link=None, limit=100):
         where, args = ("WHERE m.link=?", (link,)) if link else ("", ())
         return self.q(f"""SELECT m.*, s.name AS sender_name, s.host AS sender_host FROM messages m
@@ -281,7 +315,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, R.thread(qs.get("link"), int(qs.get("limit", 100))))
                 if u.path == "/state":   # everything the page needs, in one call
                     return self.reply(200, {"sessions": R.sessions(), "links": R.links(), "unread": R.unread(),
-                                            "pending": R.pending(), "messages": R.thread(None, 200)})
+                                            "pending": R.pending(), "messages": R.conversation_messages()})
                 if u.path == "/inbox":
                     kinds = qs["kinds"].split(",") if qs.get("kinds") else None
                     if qs.get("session"):
@@ -373,7 +407,10 @@ def main(argv=None):
     token = os.environ.get("ROOM_TOKEN")
     if not token:
         cfg = Path.home() / ".config" / "switchboard" / "room.json"
-        token = json.loads(cfg.read_text()).get("token") if cfg.exists() else None
+        settings = json.loads(cfg.read_text()) if cfg.exists() else {}
+        # This entry point serves the original database, independent of the CLI selection.
+        saved = settings.get("servers")
+        token = saved.get("default", {}).get("token") if saved else settings.get("token")
     if not token:
         raise SystemExit("no token: set ROOM_TOKEN or ~/.config/switchboard/room.json {\"token\": ...}")
     Handler.room, Handler.token = Room(os.path.expanduser(a.db)), token
