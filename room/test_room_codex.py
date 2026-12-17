@@ -60,11 +60,42 @@ class WakeTests(unittest.TestCase):
         self.api.assert_called_with("GET", f"/inbox?session={SID}&mark=0")
         self.client.wake.assert_called_once()
 
-    def test_unloaded_thread(self):
-        self.client.status.return_value = "notLoaded"
-        with self.assertRaisesRegex(RuntimeError, "no longer loaded"):
+    def test_disconnect_then_unloaded_then_idle(self):
+        self.client.status.side_effect = [OSError(), "notLoaded", "idle", "idle"]
+        self.api.side_effect = [[{"id": 5}]]
+        with self.assertRaises(StopIteration):
             self.run_monitor()
-        self.client.wake.assert_not_called()
+        self.client.wake.assert_called_once()
+
+    def test_recheck_inbox_after_failed_wake(self):
+        self.client.wake.side_effect = [RuntimeError("socket closed"), None]
+        self.api.side_effect = [[{"id": 5}], [], [{"id": 6}]]
+        with self.assertRaises(StopIteration):
+            self.run_monitor()
+        self.assertEqual(self.client.wake.call_count, 2)
+
+    def test_restart_skips_confirmed_wakes(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(wake.time, "sleep"), patch("builtins.print"):
+            state = Path(tmp) / "wake.json"
+            for ids in ([5], [5], [5, 6]):
+                self.api.side_effect = [[{"id": i} for i in ids]]
+                with self.assertRaises(StopIteration):
+                    wake.monitor(self.args, SID, self.api, self.client, state)
+            self.assertEqual(self.client.wake.call_count, 2)
+
+    def test_wait_deadline_during_outage(self):
+        self.args = self.parser.parse_args(["wait", "22", "--wake", "--timeout", "2"])
+        self.client.status.side_effect = RuntimeError("disconnected")
+        with patch.object(wake.time, "monotonic", side_effect=[0, 0, 0, 0, 2]), \
+                patch.object(wake.time, "sleep") as sleep, patch("builtins.print"):
+            with self.assertRaisesRegex(RuntimeError, "timeout"):
+                wake.monitor(self.args, SID, self.api, self.client)
+            sleep.assert_called_once_with(2)
+
+    def test_missing_dependency_fails_promptly(self):
+        self.client.status.side_effect = wake.MissingDependency("missing dependency")
+        with self.assertRaises(wake.MissingDependency):
+            self.run_monitor()
 
     def test_other_clients(self):
         for sid in ("claude", "test-agy", "another-codex"):

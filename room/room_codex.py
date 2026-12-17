@@ -13,6 +13,10 @@ PROMPT = (
 )
 
 
+class MissingDependency(RuntimeError):
+    pass
+
+
 class Codex:
     def __init__(self, thread):
         self.thread = thread
@@ -21,7 +25,7 @@ class Codex:
         try:
             import websocket
         except ImportError:
-            raise RuntimeError("Codex --wake requires websocket-client in Room's Python environment")
+            raise MissingDependency("Codex --wake requires websocket-client in Room's Python environment")
         home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
         sock = socket.socket(socket.AF_UNIX)
         try:
@@ -103,38 +107,64 @@ def dispatch(args, sid, cache, api):
             pass
         else:
             raise RuntimeError("stop the ordinary room listener before starting --wake")
-        monitor(args, sid, api, Codex(thread))
+        state = cache / f"wake-{sid}.json" if args.cmd == "listen" else None
+        monitor(args, sid, api, Codex(thread), state)
 
 
-def monitor(args, sid, api, client):
+def monitor(args, sid, api, client, state=None):
     waiting = args.cmd == "wait"
     end = time.monotonic() + args.timeout if waiting else float("inf")
     path = f"/inbox?session={sid}&mark=0"
     if not getattr(args, "all", False):
         path += "&kinds=ask,reply"
     notified = set()
+    if state and state.exists():
+        try:
+            notified = {tuple(key) for key in json.loads(state.read_text())}
+        except (ValueError, TypeError):
+            pass
+    persisted = notified.copy()
     check_at = 0
+    delay = 5
+    outage = None
     print(f"Watching {sid} for Codex wake-ups", flush=True)
     while time.monotonic() < end:
-        now = time.monotonic()
-        if now >= check_at:
-            if client.status() not in ("active", "idle"):
-                raise RuntimeError("target thread is no longer loaded in the local Codex app server")
-            check_at = now + 60
         try:
+            now = time.monotonic()
+            if now >= check_at:
+                if client.status() not in ("active", "idle"):
+                    raise RuntimeError("waiting for the target thread to load")
+                check_at = now + 60
             rows = api("GET", path)
-        except (OSError, RuntimeError) as exc:
-            print(f"Room unavailable, retrying: {exc}", flush=True)
-            time.sleep(min(15, max(0, end - time.monotonic())))
+            # Different Room servers can reuse numeric IDs after a connection switch.
+            ids = {(m["id"], m.get("ts")) for m in rows
+                   if not waiting or m.get("reply_to") == args.id}
+            notified.intersection_update(ids)
+            if ids - notified and client.status() == "idle":
+                # Leave delivery to the hook or inbox. Only record a confirmed turn/start.
+                client.wake()
+                notified.update(ids)
+                print(f"Started Codex turn for Room {sorted(i for i, _ in ids)}", flush=True)
+                if waiting:
+                    return
+            if state and persisted != notified:
+                tmp = state.with_suffix(".tmp")
+                tmp.write_text(json.dumps(sorted(notified)))
+                tmp.replace(state)
+                persisted = notified.copy()
+        except MissingDependency:
+            raise
+        except (OSError, RuntimeError, json.JSONDecodeError) as exc:
+            check_at = 0
+            if outage != str(exc):
+                print(f"{time.ctime()} Wake watcher retrying: {exc}", flush=True)
+                outage = str(exc)
+            time.sleep(min(delay, max(0, end - time.monotonic())))
+            delay = min(60, delay * 2)
             continue
-        ids = {m["id"] for m in rows if not waiting or m.get("reply_to") == args.id}
-        notified.intersection_update(ids)
-        if ids - notified and client.status() == "idle":
-            # Leave delivery to UserPromptSubmit or room inbox. Never drain an active turn's mail.
-            client.wake()
-            notified.update(ids)
-            print(f"Started Codex turn for Room {sorted(ids)}", flush=True)
-            if waiting:
-                return
+        if outage is not None:
+            print(f"{time.ctime()} Wake watcher recovered", flush=True)
+            outage = None
+        delay = 5
         time.sleep(min(5, max(0, end - time.monotonic())))
     raise RuntimeError(f"no unread reply to #{args.id} triggered a wake before timeout")

@@ -89,8 +89,12 @@ Stop an existing plain listener first. The watcher checks the unread inbox every
 read. It starts a billable turn only when the thread reports idle. The wake prompt identifies incoming messages
 as agent messages and falls back to `room inbox` if the hook delivers none. The same instructions and
 permissions apply as during an active turn.
-A persistent watcher suppresses repeat wakes for the same unread IDs. Stop it with Ctrl-C or terminate its process.
-Restart it if the app server disconnects. The server's `room who` listener badge only tracks ordinary long polls.
+The watcher retries Room and Codex connection failures with delays of 5 to 60 seconds. It waits for an
+unloaded thread to become available. A timed wait keeps its original deadline. A persistent listener
+caches confirmed unread message IDs and timestamps across restarts in `~/.cache/switchboard/`.
+Stop a foreground listener with Ctrl-C. For automatic process recovery, supervise `room listen --all --wake`
+with a per-user service manager, passing the target `CODEX_THREAD_ID` and the same Python environment.
+Stop the service through its manager. The server's `room who` listener badge only tracks ordinary long polls.
 Claude Code and Antigravity keep their existing background commands and require no extra dependencies.
 
 ## Commands
