@@ -124,6 +124,8 @@ class Room:
         body = (body or "").strip()[:MAX_BODY]
         if not body:
             raise ValueError("empty message")
+        if reply_to is not None and (type(reply_to) is not int or not 0 < reply_to < 2**63):
+            raise ValueError("invalid reply ID")
         link, held = None, set()
         if to.startswith("link:"):
             link = to[5:]
@@ -149,15 +151,39 @@ class Room:
         if reply_to and not link:   # a reply to a link message stays in that link's thread
             parent = self.q("SELECT link FROM messages WHERE id=?", reply_to)
             link = parent[0]["link"] if parent else None
+        now = time.time()
         cur = self.db.execute("INSERT INTO messages (ts, sender, to_spec, link, kind, body, reply_to) VALUES (?,?,?,?,?,?,?)",
-                              (time.time(), sender, to, link, kind, body, reply_to))
+                              (now, sender, to, link, kind, body, reply_to))
         mid = cur.lastrowid
         self.db.executemany("INSERT INTO deliveries (msg, session) VALUES (?,?)",
                             [(mid, r) for r in sorted(rcpt)] + [(mid, "r:" + h) for h in sorted(held)])
+        if kind == "reply" and reply_to:
+            self.ack(sender, [reply_to], now)
         self.db.execute("DELETE FROM deliveries WHERE session LIKE 'r:%' AND msg IN (SELECT id FROM messages WHERE ts<?)",
                         (time.time() - HOLD_FOR,))
         self.cond.notify_all()
         return {"id": mid, "recipients": sorted(rcpt), "held": sorted(held)}   # held: repos waiting for a session
+
+    def ack(self, sid, ids, when=None):
+        if not isinstance(ids, list) or not ids or any(type(i) is not int or not 0 < i < 2**63 for i in ids):
+            raise ValueError("expected positive message IDs")
+        params = [when if when is not None else time.time(), sid, *ids]
+        marks = ",".join("?" for _ in ids)
+        return self.db.execute(f"UPDATE deliveries SET read=? WHERE session=? AND read IS NULL AND msg IN ({marks})",
+                               params).rowcount
+
+    def reconcile(self, apply=False):
+        # Use the earliest explicit reply by this recipient. Ignore mentions and invalid forward references.
+        rows = self.q("""SELECT d.session, d.msg, MIN(m.ts) AS stamp FROM messages m
+                         JOIN deliveries d ON d.msg=m.reply_to AND d.session=m.sender
+                         WHERE d.read IS NULL AND m.kind='reply' AND m.id>d.msg AND m.ts IS NOT NULL
+                         GROUP BY d.session, d.msg ORDER BY d.session, d.msg""")
+        if apply and rows:
+            self.db.execute("BEGIN")
+            with self.db:
+                self.db.executemany("UPDATE deliveries SET read=:stamp WHERE session=:session AND msg=:msg AND read IS NULL",
+                                    rows)
+        return rows
 
     def inbox(self, sid, mark=True, kinds=None, ids=None):
         rows = self.q("""SELECT m.*, s.name AS sender_name, s.host AS sender_host FROM deliveries d
@@ -363,6 +389,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, {"unread": R.unread().get(b["session"], 0)})
                 if p == "/send":
                     return self.reply(200, R.send(b["session"], b["to"], b["body"], b.get("kind", "notify"), b.get("reply_to")))
+                if p == "/ack":
+                    return self.reply(200, {"marked": R.ack(b["session"], b["ids"])})
+                if p == "/reconcile":
+                    return self.reply(200, R.reconcile(apply=b.get("apply") is True))
                 if p == "/touch":
                     return self.reply(200, R.touch(b["session"], b["repo"], b["path"]))
                 if p == "/link":

@@ -6,7 +6,7 @@ there is something to deliver, and never fail the session.
 Config: ~/.config/switchboard/room.json {"url": "http://<server>:8766", "token": "...", "host": "<label>"}
 (`room join <url> <token> [--host NAME]` writes it and installs the hooks). Python 3.9+, stdlib only.
 """
-__version__ = "0.2.1"
+__version__ = "0.2.2"
 
 import glob, json, os, re, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -528,6 +528,27 @@ def cmd_inbox(a):
     print(fmt_messages(api("GET", f"/inbox?session={sid}&mark={'0' if a.peek else '1'}"), sid) or "no unread messages")
 
 
+def cmd_ack(a):
+    result = api("POST", "/ack", {"session": me()[0], "ids": a.ids})
+    print(f"Marked {result['marked']} deliveries read")
+
+
+def cmd_reconcile(a):
+    rows = api("POST", "/reconcile", {"apply": a.apply})
+    by_session = {}
+    for row in rows:
+        by_session.setdefault(row["session"], []).append(str(row["msg"]))
+    for sid, ids in by_session.items():
+        print(f"{sid} ({len(ids)}) " + " ".join(ids))
+    print(f"{'Marked' if a.apply else 'Would mark'} {len(rows)} deliveries read")
+
+
+def _reconcile(p):
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true", help="preview matches without changing receipts")
+    mode.add_argument("--apply", action="store_true", help="mark matching deliveries read across all sessions")
+
+
 def cmd_wait(a):
     timeout = a.timeout
     sid, _, _ = me()
@@ -1011,6 +1032,10 @@ COMMANDS = [   # (section, path, usage, help, add_arguments, func); usage shows 
      lambda p: (p.add_argument("--peek", action="store_true", help="show without marking read"),
                 p.add_argument("--session", metavar="S", help="name@host, name or id prefix of another session; "
                                "always a peek")), cmd_inbox),
+    ("msg", ("ack",), "ack <id> [id ...]", "mark specific messages read for this session",
+     lambda p: p.add_argument("ids", nargs="+", type=int), cmd_ack),
+    ("msg", ("reconcile",), "reconcile (--dry-run | --apply)", "repair unread deliveries with explicit replies across all sessions",
+     _reconcile, cmd_reconcile),
     ("msg", ("status",), 'status "now: …"', "one line on what this session is doing, shown to others",
      lambda p: p.add_argument("text", nargs="*", help="the status line"), cmd_status),
     ("msg", ("link", "list"), "link [list]", "links: what they are for, members, watched files", lambda p: None, cmd_link_list),

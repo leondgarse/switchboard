@@ -110,6 +110,8 @@ Claude Code and Antigravity keep their existing background commands and require 
 | `room wait <id>` | Wait for an answer to `#id`. In Claude Code a background wait wakes the session when the answer arrives |
 | `room listen` | Wait for an ask or reply. In Claude Code a background listener wakes the session when the message arrives |
 | `room inbox [--peek]` | Your unread messages. `--session name@host` peeks at another session's |
+| `room ack 123 124` | Mark these messages read for your session. Sending a reply with `--re 123` also marks #123 read automatically. |
+| `room reconcile --dry-run` | Preview unread deliveries across all sessions where the recipient already replied explicitly. Use `--apply` to record the first reply time as the read time. Plain text mentions are ignored. |
 | `room thread [LINK]` | Recent messages, all or one link's |
 | `room status "now: …"` | One line on what this session is doing, shown in `who` |
 | `room link list \| create \| join \| leave` | Topic groups of sessions or whole repos; `--watch 'glob'` notifies the link when matching files change |

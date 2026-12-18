@@ -38,3 +38,45 @@ class ConversationMessagesTest(unittest.TestCase):
         self.message("c", "bob", "one", recipient="b")
         rows = self.room.conversation_messages(limit=1)
         self.assertEqual([m["id"] for m in rows], [8, 6, 5, 3, 2])
+
+
+class ReceiptTest(unittest.TestCase):
+    def setUp(self):
+        self.room = Room(":memory:")
+        self.addCleanup(self.room.db.close)
+        for sid in "abc":
+            self.room.seen(sid, host="local")
+        self.parent = self.send("a", "all", "question")
+        self.other = self.send("a", "b", "another")
+
+    def send(self, *args):
+        with self.room.lock:
+            return self.room.send(*args)["id"]
+
+    def test_reply_is_scoped_to_parent_and_recipient(self):
+        self.send("b", "a", "#1 received")
+        with self.assertRaises(ValueError):
+            self.send("b", "missing", "failed", "reply", self.parent)
+        self.assertEqual(self.room.pending()["b"], [self.parent, self.other])
+        self.send("b", "a", "answer", "reply", self.parent)
+        self.assertEqual(self.room.pending()["b"], [self.other])
+        self.assertEqual(self.room.pending()["c"], [self.parent])
+        self.assertEqual(self.room.ack("b", [self.parent, self.other, self.other]), 1)
+        self.assertEqual(self.room.ack("b", [self.other]), 0)
+        self.assertEqual(self.room.pending()["c"], [self.parent])
+
+    def test_historical_reply_deduplication_and_preview(self):
+        self.send("b", "a", "#2 received")
+        for ts in (42, 50):
+            self.room.db.execute("INSERT INTO messages(sender, kind, reply_to, ts) VALUES ('b','reply',?,?)",
+                                 (self.parent, ts))
+        before = self.room.pending()
+        preview = self.room.reconcile()
+        self.assertEqual(preview, [dict(session="b", msg=self.parent, stamp=42)])
+        self.assertEqual(self.room.pending(), before)
+        self.assertEqual(self.room.reconcile(apply=True), preview)
+        self.assertEqual(self.room.reconcile(apply=True), [])
+        self.assertEqual(self.room.pending()["b"], [self.other])
+        self.assertEqual(self.room.pending()["c"], [self.parent])
+        self.assertEqual(self.room.q("SELECT read FROM deliveries WHERE session='b' AND msg=?", self.parent),
+                         [{"read": 42}])
