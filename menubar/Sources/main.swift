@@ -1154,113 +1154,107 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         for r in results where !emitted.contains(r.host.name) { addHeader(r) }
         menu.addItem(.separator())
+        let monoReg = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        let monoSemi = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold)
+        let monoBold = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .bold)
+        let sepAttrs: [NSAttributedString.Key: Any] = [.font: monoReg, .foregroundColor: menuSecondaryColor]
+        let lblAttrs: [NSAttributedString.Key: Any] = [.font: monoReg, .foregroundColor: NSColor.labelColor]
+        let headAttrs: [NSAttributedString.Key: Any] = [.font: monoSemi, .foregroundColor: NSColor.labelColor]
+
         let u = readUsage(results)
         if config.shows("cc") {
-            for (label, w) in [("5-hour", u.fiveHour), ("Weekly", u.weekly)] {
-                let pct = w?.pct ?? 0
-                let ui = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-                let a = NSMutableAttributedString(string: "\(label) usage  ", attributes: [
-                    .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-                    .foregroundColor: NSColor.labelColor
-                ])
-                a.append(NSAttributedString(string: w.map { String(Int($0.pct)) + "%" } ?? "?", attributes: [
+            let a = NSMutableAttributedString(string: "Claude ", attributes: headAttrs)
+            for (idx, pair) in [("5h", u.fiveHour), ("wk", u.weekly)].enumerated() {
+                if idx > 0 { a.append(NSAttributedString(string: "  ·  ", attributes: sepAttrs)) }
+                a.append(NSAttributedString(string: "\(pair.0) ", attributes: lblAttrs))
+                let pct = pair.1?.pct ?? 0
+                a.append(NSAttributedString(string: pair.1.map { "\(Int($0.pct))%" } ?? "?", attributes: [
                     .foregroundColor: usageColor(pct),
-                    .font: NSFont.systemFont(ofSize: 12, weight: .bold)
+                    .font: monoBold
                 ]))
-                let note = w.map { "   resets in \(untilString($0.resetsAt))" } ?? "   no data"
-                a.append(NSAttributedString(string: note, attributes: [
-                    .foregroundColor: menuSecondaryColor,
-                    .font: NSFont.systemFont(ofSize: 12)
-                ]))
-                ui.attributedTitle = a
-                ui.isEnabled = true
-                menu.addItem(ui)
+                if let w = pair.1 {
+                    a.append(NSAttributedString(string: " (resets \(untilString(w.resetsAt)))", attributes: sepAttrs))
+                }
             }
             if let up = u.updated {
-                let ui = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-                ui.attributedTitle = NSAttributedString(string: "Claude status line as of \(ago(up)) ago, from \(u.source ?? "?") (updates when a session gets a reply)",
-                                                        attributes: [.foregroundColor: menuSecondaryColor, .font: NSFont.systemFont(ofSize: 11)])
-                ui.isEnabled = true
-                menu.addItem(ui)
+                a.append(NSAttributedString(string: "  ·  \(ago(up)) ago from \(u.source ?? "?")", attributes: sepAttrs))
             }
+            let ui = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+            ui.attributedTitle = a
+            ui.isEnabled = true
+            menu.addItem(ui)
         }
         let agy = readAgyUsage(results)
         if config.shows("agy") && agy.hasData {
             menu.addItem(.separator())
-            let agyGroups: [(String, AgyBucket?, AgyBucket?)] = [
-                ("Gemini", agy.gemini5h, agy.geminiWeekly),
-                ("Argon", nil, agy.argonWeekly),
-                ("3P (Claude/GPT)", agy.tp5h, agy.tpWeekly)
-            ]
-            for (name, b5h, bwk) in agyGroups {
-                if b5h == nil && bwk == nil { continue }
-                let primary = bwk ?? b5h!
-                let pct = primary.usedPct
-                let leftPct = Int(round(primary.remainingFraction * 100))
-                let resets: String = {
-                    guard let r = primary.resetsAt else { return "" }
-                    return r < Date() ? "window reset" : "resets in \(untilString(r))"
-                }()
-                let a = NSMutableAttributedString(string: "\(name) usage  ", attributes: [
-                    .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-                    .foregroundColor: NSColor.labelColor
-                ])
-                a.append(NSAttributedString(string: "\(Int(pct))%", attributes: [
-                    .foregroundColor: usageColor(pct),
-                    .font: NSFont.systemFont(ofSize: 12, weight: .bold)
+            func appendBucket(_ s: NSMutableAttributedString, _ lbl: String, _ b: AgyBucket) {
+                s.append(NSAttributedString(string: "\(lbl) ", attributes: lblAttrs))
+                s.append(NSAttributedString(string: "\(Int(b.usedPct))%", attributes: [
+                    .font: monoBold,
+                    .foregroundColor: usageColor(b.usedPct)
                 ]))
-                var details = "   (\(leftPct)% left"
-                if !resets.isEmpty { details += ", \(resets)" }
-                details += ")"
-                a.append(NSAttributedString(string: details, attributes: [
-                    .foregroundColor: menuSecondaryColor,
-                    .font: NSFont.systemFont(ofSize: 12)
-                ]))
-                let mi = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-                mi.attributedTitle = a
-                mi.isEnabled = true
-                menu.addItem(mi)
-                if let b5 = b5h, bwk != nil {
-                    let b5Pct = b5.usedPct
-                    let b5Left = Int(round(b5.remainingFraction * 100))
-                    let b5Resets = b5.resetsAt.map { $0 < Date() ? "window reset" : "resets in \(untilString($0))" } ?? ""
-                    let sub = NSMutableAttributedString(string: "    5h usage  ", attributes: [
-                        .font: NSFont.systemFont(ofSize: 11),
-                        .foregroundColor: NSColor.labelColor
-                    ])
-                    sub.append(NSAttributedString(string: "\(Int(b5Pct))%", attributes: [
-                        .foregroundColor: usageColor(b5Pct),
-                        .font: NSFont.systemFont(ofSize: 11, weight: .semibold)
-                    ]))
-                    sub.append(NSAttributedString(string: "   (\(b5Left)% left\(b5Resets.isEmpty ? "" : ", " + b5Resets))", attributes: [
-                        .foregroundColor: menuSecondaryColor,
-                        .font: NSFont.systemFont(ofSize: 11)
-                    ]))
-                    let subItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-                    subItem.attributedTitle = sub
-                    subItem.isEnabled = true
-                    menu.addItem(subItem)
+                if let r = b.resetsAt {
+                    let note = r < Date() ? "window reset" : "resets \(untilString(r))"
+                    s.append(NSAttributedString(string: " (\(note))", attributes: sepAttrs))
                 }
             }
-            if let up = agy.updated {
-                let ui = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-                ui.attributedTitle = NSAttributedString(string: "Antigravity quota as of \(ago(up)) ago, from \(agy.source ?? "?") (updates when agy runs)",
-                                                        attributes: [.foregroundColor: menuSecondaryColor, .font: NSFont.systemFont(ofSize: 11)])
-                ui.isEnabled = true
-                menu.addItem(ui)
+            let a = NSMutableAttributedString(string: "AGY    ", attributes: headAttrs)
+            var count = 0
+            if agy.geminiWeekly != nil || agy.gemini5h != nil {
+                if let gwk = agy.geminiWeekly { appendBucket(a, "gem", gwk) }
+                if let g5 = agy.gemini5h {
+                    if agy.geminiWeekly != nil { a.append(NSAttributedString(string: " / ", attributes: sepAttrs)) }
+                    appendBucket(a, agy.geminiWeekly != nil ? "5h" : "gem 5h", g5)
+                }
+                count += 1
             }
+            if let arg = agy.argonWeekly {
+                if count > 0 { a.append(NSAttributedString(string: "  ·  ", attributes: sepAttrs)) }
+                appendBucket(a, "arg", arg)
+                count += 1
+            }
+            if agy.tpWeekly != nil || agy.tp5h != nil {
+                if count > 0 { a.append(NSAttributedString(string: "  ·  ", attributes: sepAttrs)) }
+                if let twk = agy.tpWeekly { appendBucket(a, "3p", twk) }
+                if let t5 = agy.tp5h {
+                    if agy.tpWeekly != nil { a.append(NSAttributedString(string: " / ", attributes: sepAttrs)) }
+                    appendBucket(a, agy.tpWeekly != nil ? "5h" : "3p 5h", t5)
+                }
+                count += 1
+            }
+            if let up = agy.updated {
+                if count > 0 { a.append(NSAttributedString(string: "  ·  ", attributes: sepAttrs)) }
+                a.append(NSAttributedString(string: "\(ago(up)) ago from \(agy.source ?? "?")", attributes: sepAttrs))
+            }
+            let mi = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+            mi.attributedTitle = a
+            mi.isEnabled = true
+            menu.addItem(mi)
         }
         let codex = readUsage(results, tool: "codex")
         if config.shows("codex"), let updated = codex.updated {
             menu.addItem(.separator())
-            for (label, window) in [("5-hour", codex.fiveHour), ("Weekly", codex.weekly)] {
-                guard let w = window else { continue }
-                let note = w.resetsAt < Date() ? "window reset; awaiting update" : "resets in \(untilString(w.resetsAt))"
-                let row = NSMenuItem(title: "Codex \(label) usage  \(Int(w.pct))%   (\(note))", action: nil, keyEquivalent: "")
-                row.isEnabled = true
-                menu.addItem(row)
+            let a = NSMutableAttributedString(string: "Codex  ", attributes: headAttrs)
+            var count = 0
+            for (lbl, window) in [("5h", codex.fiveHour), ("wk", codex.weekly)] {
+                if count > 0 { a.append(NSAttributedString(string: "  ·  ", attributes: sepAttrs)) }
+                if let w = window {
+                    let note = w.resetsAt < Date() ? "window reset" : "resets \(untilString(w.resetsAt))"
+                    a.append(NSAttributedString(string: "\(lbl) ", attributes: lblAttrs))
+                    a.append(NSAttributedString(string: "\(Int(w.pct))%", attributes: [
+                        .foregroundColor: usageColor(w.pct),
+                        .font: monoBold
+                    ]))
+                    a.append(NSAttributedString(string: " (\(note))", attributes: sepAttrs))
+                } else {
+                    a.append(NSAttributedString(string: "\(lbl) ", attributes: lblAttrs))
+                    a.append(NSAttributedString(string: "?", attributes: sepAttrs))
+                }
+                count += 1
             }
-            let row = NSMenuItem(title: "Codex usage as of \(ago(updated)) ago, from \(codex.source ?? "?") (updates during Codex activity)", action: nil, keyEquivalent: "")
+            a.append(NSAttributedString(string: "  ·  \(ago(updated)) ago from \(codex.source ?? "?")", attributes: sepAttrs))
+            let row = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+            row.attributedTitle = a
             row.isEnabled = true
             menu.addItem(row)
         }

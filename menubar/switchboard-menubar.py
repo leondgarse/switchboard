@@ -918,38 +918,19 @@ def ensure_icons() -> str:
     Antigravity CLI ('switchboard-menubar-agy.svg').
     """
     ICON_DIR.mkdir(parents=True, exist_ok=True)
-    clawd_svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 18 16">'
-        '<g fill="#E05A47">'
-        '<rect x="3" y="3" width="13" height="2"/>'
-        '<rect x="3" y="5" width="2" height="2"/>'
-        '<rect x="6" y="5" width="7" height="2"/>'
-        '<rect x="14" y="5" width="2" height="2"/>'
-        '<rect x="1" y="7" width="17" height="2"/>'
-        '<rect x="3" y="9" width="13" height="2"/>'
-        '<rect x="3" y="11" width="1.3" height="2.2"/>'
-        '<rect x="5" y="11" width="1.3" height="2.2"/>'
-        '<rect x="13" y="11" width="1.3" height="2.2"/>'
-        '<rect x="15" y="11" width="1.3" height="2.2"/>'
-        "</g>"
-        "</svg>\n"
-    )
-    (ICON_DIR / "switchboard-menubar-clawd.svg").write_text(clawd_svg, encoding="utf-8")
+    claude_svg = Path(__file__).resolve().with_name("claude.svg")
+    if not claude_svg.exists():
+        claude_svg = Path(__file__).resolve().parent / "assets" / "claude.svg"
+    (ICON_DIR / "switchboard-menubar-clawd.svg").write_text(
+        claude_svg.read_text(encoding="utf-8"),
+        encoding="utf-8")
 
-    agy_svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
-        "<defs>"
-        '<linearGradient id="agyGrad" x1="2" y1="2" x2="13" y2="14" gradientUnits="userSpaceOnUse">'
-        '<stop offset="0%" stop-color="#FABB05"/>'
-        '<stop offset="28%" stop-color="#EA4335"/>'
-        '<stop offset="58%" stop-color="#34A853"/>'
-        '<stop offset="85%" stop-color="#2B86FF"/>'
-        "</linearGradient>"
-        "</defs>"
-        '<path fill="url(#agyGrad)" d="M8 1.8 C6.1 1.8 4.9 4.5 3.4 8.6 C2.3 11.5 1.4 13.1 2.0 13.8 C2.6 14.4 3.8 13.4 5.1 11.3 C6.2 9.4 7.0 8.3 8.0 8.3 C9.0 8.3 9.8 9.4 10.9 11.3 C12.2 13.4 13.4 14.4 14.0 13.8 C14.6 13.1 13.7 11.5 12.6 8.6 C11.1 4.5 9.9 1.8 8 1.8 Z"/>'
-        "</svg>\n"
-    )
-    (ICON_DIR / "switchboard-menubar-agy.svg").write_text(agy_svg, encoding="utf-8")
+    agy_svg = Path(__file__).resolve().with_name("antigravity.svg")
+    if not agy_svg.exists():
+        agy_svg = Path(__file__).resolve().parent / "assets" / "antigravity.svg"
+    (ICON_DIR / "switchboard-menubar-agy.svg").write_text(
+        agy_svg.read_text(encoding="utf-8"),
+        encoding="utf-8")
     codex_svg = Path(__file__).resolve().with_name("chatgpt.svg")
     if not codex_svg.exists():
         codex_svg = Path(__file__).resolve().parent / "assets" / "chatgpt.svg"
@@ -1509,11 +1490,15 @@ def run_tray_app() -> int:
             c5, cw, updated, source = read_usage(self.results, tool="codex")
             if self.config.showCodex and updated is not None:
                 menu.append(Gtk.SeparatorMenuItem())
-                for label, window in (("5-hour", c5), ("Weekly", cw)):
+                parts = []
+                for lbl, window in (("5h", c5), ("wk", cw)):
                     if window:
-                        note = "window reset; awaiting update" if window.resetsAt < time.time() else f"resets in {until_string(window.resetsAt)}"
-                        menu.append(self._make_item(f"Codex {label} usage   {int(window.pct)}%   ({note})", sensitive=False))
-                menu.append(self._make_item(f"Codex usage as of {ago(updated)} ago, from {source} (updates during Codex activity)", sensitive=False))
+                        note = "window reset" if window.resetsAt < time.time() else f"resets {until_string(window.resetsAt)}"
+                        parts.append(f"{lbl} {int(window.pct)}% ({note})")
+                    else:
+                        parts.append(f"{lbl} ?")
+                parts.append(f"{ago(updated)} ago from {source or '?'}")
+                menu.append(self._make_item(f"{'Codex':<7}" + "  ·  ".join(parts), sensitive=False))
 
             # Usage section (shown if usage exists or Claude Code is present on any host)
             five_h, weekly, updated, source = read_usage(self.results)
@@ -1521,55 +1506,47 @@ def run_tray_app() -> int:
             if self.config.showClaude and (updated is not None or has_claude):
                 menu.append(Gtk.SeparatorMenuItem())
                 if updated is not None or any(r.hook == "installed" for r in self.results):
-                    for label, w in (("Claude 5-hour", five_h), ("Claude weekly", weekly)):
-                        pct = f"{int(w.pct)}%" if w else "?"
-                        note = f"resets in {until_string(w.resetsAt)}" if w else "no data"
-                        menu.append(
-                            self._make_item(f"{label} usage   {pct}   ({note})", sensitive=False)
-                        )
+                    parts = []
+                    for lbl, w in (("5h", five_h), ("wk", weekly)):
+                        if w:
+                            parts.append(f"{lbl} {int(w.pct)}% (resets {until_string(w.resetsAt)})")
+                        else:
+                            parts.append(f"{lbl} ?")
                     if updated is not None:
-                        menu.append(
-                            self._make_item(
-                                f"Usage as of {ago(updated)} ago, from {source or '?'}",
-                                sensitive=False,
-                            )
-                        )
+                        parts.append(f"{ago(updated)} ago from {source or '?'}")
+                    menu.append(self._make_item(f"{'Claude':<7}" + "  ·  ".join(parts), sensitive=False))
 
-            # Antigravity Quota section
+            # Antigravity Quota section (one compact line)
             agy = read_agy_usage(self.results)
             if self.config.showAgy and agy.has_data:
                 menu.append(Gtk.SeparatorMenuItem())
-                agy_groups = [
-                    ("Gemini", agy.gemini_5h, agy.gemini_weekly),
-                    ("Argon", None, agy.argon_weekly),
-                    ("3P (Claude/GPT)", agy.tp_5h, agy.tp_weekly),
-                ]
-                for name, b5h, bwk in agy_groups:
-                    if b5h is None and bwk is None:
-                        continue
-                    primary = bwk or b5h
-                    pct = int(primary.used_pct)
-                    left_pct = int(round(primary.remaining_fraction * 100))
-                    resets = f"resets in {until_string(primary.resets_at)}" if primary.resets_at and primary.resets_at >= time.time() else "window reset" if primary.resets_at else ""
-                    note = f"{left_pct}% left" + (f", {resets}" if resets else "")
-                    menu.append(
-                        self._make_item(f"{name} usage   {pct}%   ({note})", sensitive=False)
-                    )
-                    if b5h is not None and bwk is not None:
-                        b5_pct = int(b5h.used_pct)
-                        b5_left = int(round(b5h.remaining_fraction * 100))
-                        b5_resets = f"resets in {until_string(b5h.resets_at)}" if b5h.resets_at and b5h.resets_at >= time.time() else "window reset" if b5h.resets_at else ""
-                        b5_note = f"{b5_left}% left" + (f", {b5_resets}" if b5_resets else "")
-                        menu.append(
-                            self._make_item(f"    5h usage   {b5_pct}%   ({b5_note})", sensitive=False)
-                        )
+                def fmt_bucket(lbl: str, b: AgyBucket) -> str:
+                    note = ""
+                    if b.resets_at:
+                        note = " (window reset)" if b.resets_at < time.time() else f" (resets {until_string(b.resets_at)})"
+                    return f"{lbl} {int(b.used_pct)}%{note}"
+
+                parts = []
+                gem_parts = []
+                if agy.gemini_weekly is not None:
+                    gem_parts.append(fmt_bucket("gem", agy.gemini_weekly))
+                if agy.gemini_5h is not None:
+                    gem_parts.append(fmt_bucket("5h" if gem_parts else "gem 5h", agy.gemini_5h))
+                if gem_parts:
+                    parts.append(" / ".join(gem_parts))
+                if agy.argon_weekly is not None:
+                    parts.append(fmt_bucket("arg", agy.argon_weekly))
+                tp_parts = []
+                if agy.tp_weekly is not None:
+                    tp_parts.append(fmt_bucket("3p", agy.tp_weekly))
+                if agy.tp_5h is not None:
+                    tp_parts.append(fmt_bucket("5h" if tp_parts else "3p 5h", agy.tp_5h))
+                if tp_parts:
+                    parts.append(" / ".join(tp_parts))
                 if agy.updated is not None:
-                    menu.append(
-                        self._make_item(
-                            f"Antigravity quota as of {ago(agy.updated)} ago, from {agy.source or '?'}",
-                            sensitive=False,
-                        )
-                    )
+                    parts.append(f"{ago(agy.updated)} ago from {agy.source or '?'}")
+                if parts:
+                    menu.append(self._make_item(f"{'AGY':<7}" + "  ·  ".join(parts), sensitive=False))
 
                 missing = [r for r in self.results if r.error is None and r.hook == "none"]
                 for r in missing:

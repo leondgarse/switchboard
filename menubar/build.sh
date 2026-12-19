@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 if [ "$(uname -s)" = "Linux" ]; then
   mkdir -p build
   cp switchboard-menubar.py build/switchboard-menubar
-  cp statusline.sh install-statusline.sh codex-collector.py assets/chatgpt.svg build/
+  cp statusline.sh install-statusline.sh codex-collector.py assets/chatgpt.svg assets/antigravity.svg assets/claude.svg build/
   chmod +x build/switchboard-menubar build/statusline.sh build/install-statusline.sh
   echo "Built build/switchboard-menubar (Linux AppIndicator)"
   if [ "$1" = "--install" ]; then
@@ -14,7 +14,7 @@ if [ "$(uname -s)" = "Linux" ]; then
     DEST="$HOME/.local/share/switchboard-menubar"
     BIN="$HOME/.local/bin"
     mkdir -p "$DEST" "$BIN" "$HOME/.config/autostart" "$HOME/.local/share/applications" "$HOME/.config/systemd/user"
-    cp build/switchboard-menubar build/statusline.sh build/install-statusline.sh build/codex-collector.py build/chatgpt.svg "$DEST/"
+    cp build/switchboard-menubar build/statusline.sh build/install-statusline.sh build/codex-collector.py build/chatgpt.svg build/antigravity.svg build/claude.svg "$DEST/"
     ln -sf "$DEST/switchboard-menubar" "$BIN/switchboard-menubar"
     cat > "$HOME/.config/autostart/switchboard-menubar.desktop" <<EOF
 [Desktop Entry]
