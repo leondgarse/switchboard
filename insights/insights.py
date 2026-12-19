@@ -27,10 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("SB_INSIGHTS_DATA", HERE / "data"))
 MASTER = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_MASTER", "~/.config/switchboard/claude-global")))
-_default_hosts = Path(os.path.expanduser("~/.config/switchboard/menubar.json"))
-if not _default_hosts.exists() and Path(os.path.expanduser("~/.config/cc-menubar/config.json")).exists():
-    _default_hosts = Path(os.path.expanduser("~/.config/cc-menubar/config.json"))
-HOSTS_CONFIG = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_HOSTS", str(_default_hosts))))
+HOSTS_CONFIG = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_HOSTS", "~/.config/switchboard/menubar.json")))
 WORKDIR = Path(os.path.expanduser("~/.cache/switchboard/insights"))   # claude -p runs here: no repo CLAUDE.md
 CLAUDE = os.environ.get("SB_CLAUDE") or next((c for c in (os.path.expanduser("~/.local/bin/claude"), "/opt/homebrew/bin/claude",
                                                          "/usr/local/bin/claude") if os.path.exists(c)), "claude")   # apps get a short PATH

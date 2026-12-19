@@ -22,7 +22,6 @@ from typing import Dict, List, Optional, Tuple
 
 CONFIG_DIR = Path.home() / ".config" / "switchboard"
 CONFIG_PATH = CONFIG_DIR / "menubar.json"
-LEGACY_CONFIG_PATH = Path.home() / ".config" / "cc-menubar" / "config.json"
 CACHE_DIR = Path.home() / ".cache" / "switchboard" / "menubar"
 USAGE_PATH = CACHE_DIR / "usage.json"
 ICON_DIR = CACHE_DIR / "icons"
@@ -244,16 +243,14 @@ fi
 
 # 3. Usage limits saved by statusline.sh (switchboard-menubar), with the file's mtime.
 u="$HOME/.cache/switchboard/menubar/usage.json"
-[ -f "$u" ] || u="$HOME/.cache/cc-menubar/usage.json"
 if [ -f "$u" ]; then printf 'USAGE\t%s\t%s\n' "$(date -r "$u" +%s)" "$(tr -d '\n\t' < "$u")"; fi
 au="$HOME/.cache/switchboard/menubar/agy-usage.json"
-[ -f "$au" ] || au="$HOME/.cache/cc-menubar/agy-usage.json"
 if [ -f "$au" ]; then printf 'AGY_USAGE\t%s\t%s\n' "$(date -r "$au" +%s)" "$(tr -d '\n\t' < "$au")"; fi
 
 # 4. Is the switchboard-menubar status line hook set up here?
 s="$HOME/.claude/settings.json"
 gs="$HOME/.gemini/antigravity-cli/settings.json"
-if grep -qE '(switchboard|cc)-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
+if grep -q 'switchboard-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
 elif grep -q '"statusLine"' "$s" "$gs" 2>/dev/null; then h=other
 elif [ -d "$HOME/.claude" ] || [ -d "$HOME/.gemini/antigravity-cli" ]; then h=none
 else h=no_claude; fi
@@ -327,10 +324,9 @@ class HostResult:
 
 
 def load_config() -> Config:
-    src = CONFIG_PATH if CONFIG_PATH.exists() else (LEGACY_CONFIG_PATH if LEGACY_CONFIG_PATH.exists() else None)
-    if src is not None:
+    if CONFIG_PATH.exists():
         try:
-            raw = json.loads(src.read_text(encoding="utf-8"))
+            raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
             hosts = [
                 HostConfig(name=h["name"], ssh=h.get("ssh"))
                 for h in raw.get("hosts", [{"name": "local"}])
@@ -350,7 +346,7 @@ def load_config() -> Config:
             pass
     cfg = Config()
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    if not CONFIG_PATH.exists() and not LEGACY_CONFIG_PATH.exists():
+    if not CONFIG_PATH.exists():
         data = {
             "hosts": [{"name": h.name, **({"ssh": h.ssh} if h.ssh else {})} for h in cfg.hosts],
             "interval": int(cfg.interval),

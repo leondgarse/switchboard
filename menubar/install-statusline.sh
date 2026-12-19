@@ -11,7 +11,6 @@ setup=$(cat <<'EOF'
 set -e
 settings="$HOME/.claude/settings.json"
 cmd="~/.claude/switchboard-menubar-statusline.sh"
-old_cmd="~/.claude/cc-menubar-statusline.sh"
 [ -f "$settings" ] || echo '{}' > "$settings"
 # Edit settings.json with jq, or python3 if jq is missing.
 if command -v jq >/dev/null 2>&1; then
@@ -28,11 +27,6 @@ if [ -z "$cur" ]; then
   set_hook
   mv "$settings.new" "$settings"
   echo "installed (backup: $settings.bak-switchboard-menubar)"
-elif [ "$cur" = "$old_cmd" ]; then
-  cp "$settings" "$settings.bak-switchboard-menubar"
-  set_hook
-  mv "$settings.new" "$settings"
-  echo "upgraded hook from cc-menubar (backup: $settings.bak-switchboard-menubar)"
 elif [ "$cur" = "$cmd" ]; then
   echo "already installed (script updated)"
 else
@@ -56,11 +50,6 @@ if [ -d "$agy_dir" ]; then
     set_agy_hook
     mv "$agy_settings.new" "$agy_settings"
     echo "installed agy hook (backup: $agy_settings.bak-switchboard-menubar)"
-  elif [ "$agy_cur" = "$old_cmd" ]; then
-    cp "$agy_settings" "$agy_settings.bak-switchboard-menubar"
-    set_agy_hook
-    mv "$agy_settings.new" "$agy_settings"
-    echo "upgraded agy hook from cc-menubar (backup: $agy_settings.bak-switchboard-menubar)"
   elif [ "$agy_cur" = "$cmd" ]; then
     echo "agy hook already installed"
   fi

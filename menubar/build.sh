@@ -11,7 +11,6 @@ if [ "$(uname -s)" = "Linux" ]; then
   echo "Built build/switchboard-menubar (Linux AppIndicator)"
   if [ "$1" = "--install" ]; then
     pkill -f "switchboard-menubar/switchboard-menubar" 2>/dev/null || pkill -f "switchboard-menubar\.py" 2>/dev/null || true
-    pkill -f "cc-menubar/cc-menubar" 2>/dev/null || pkill -f "cc-menubar\.py" 2>/dev/null || true
     DEST="$HOME/.local/share/switchboard-menubar"
     BIN="$HOME/.local/bin"
     mkdir -p "$DEST" "$BIN" "$HOME/.config/autostart" "$HOME/.local/share/applications" "$HOME/.config/systemd/user"
@@ -45,7 +44,6 @@ WantedBy=graphical-session.target
 EOF
     if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
       rm -f "$HOME/.config/autostart/switchboard-menubar.desktop"
-      systemctl --user disable --now cc-menubar.service >/dev/null 2>&1 || true
       systemctl --user daemon-reload
       systemctl --user enable switchboard-menubar.service >/dev/null 2>&1 || true
       systemctl --user restart switchboard-menubar.service
@@ -81,7 +79,6 @@ codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "Built $APP"
 if [ "$1" = "--install" ]; then
   pkill -x SwitchboardMenubar 2>/dev/null || true
-  pkill -x CCMenubar 2>/dev/null || true
   rm -rf ~/Applications/SwitchboardMenubar.app
   mkdir -p ~/Applications && cp -R "$APP" ~/Applications/
   open ~/Applications/SwitchboardMenubar.app

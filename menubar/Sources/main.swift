@@ -35,14 +35,9 @@ struct Config: Codable {
 let configDir = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent(".config/switchboard")
 let configURL = configDir.appendingPathComponent("menubar.json")
-let legacyConfigURL = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent(".config/cc-menubar/config.json")
 
 func loadConfig() -> Config {
-    let src = FileManager.default.fileExists(atPath: configURL.path) ? configURL :
-              (FileManager.default.fileExists(atPath: legacyConfigURL.path) ? legacyConfigURL : nil)
-    if let url = src,
-       let data = try? Data(contentsOf: url),
+    if let data = try? Data(contentsOf: configURL),
        let cfg = try? JSONDecoder().decode(Config.self, from: data) {
         return cfg
     }
@@ -50,8 +45,7 @@ func loadConfig() -> Config {
                      hosts: [HostConfig(name: "local", ssh: nil)])
     try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
     let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-    if !FileManager.default.fileExists(atPath: configURL.path) &&
-       !FileManager.default.fileExists(atPath: legacyConfigURL.path) {
+    if !FileManager.default.fileExists(atPath: configURL.path) {
         try? enc.encode(def).write(to: configURL)
     }
     return def
@@ -207,15 +201,13 @@ PYEOF
 fi
 # Usage limits saved by statusline.sh (switchboard-menubar), with the file's mtime.
 u="$HOME/.cache/switchboard/menubar/usage.json"
-[ -f "$u" ] || u="$HOME/.cache/cc-menubar/usage.json"
 if [ -f "$u" ]; then printf 'USAGE\t%s\t%s\n' "$(date -r "$u" +%s)" "$(tr -d '\n\t' < "$u")"; fi
 au="$HOME/.cache/switchboard/menubar/agy-usage.json"
-[ -f "$au" ] || au="$HOME/.cache/cc-menubar/agy-usage.json"
 if [ -f "$au" ]; then printf 'AGY_USAGE\t%s\t%s\n' "$(date -r "$au" +%s)" "$(tr -d '\n\t' < "$au")"; fi
 # Is the switchboard-menubar status line hook set up here? installed / other (a different status line) / none
 s="$HOME/.claude/settings.json"
 gs="$HOME/.gemini/antigravity-cli/settings.json"
-if grep -qE '(switchboard|cc)-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
+if grep -q 'switchboard-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
 elif grep -q '"statusLine"' "$s" "$gs" 2>/dev/null; then h=other; else h=none; fi
 printf 'HOOK\t%s\n' "$h"
 """#

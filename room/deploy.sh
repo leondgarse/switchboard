@@ -8,13 +8,7 @@ python3 room_todo.py > ../tasks/TODO_FORMAT.md   # the format's one source is ro
 SERVER_HOST=${SERVER_HOST:-MS}
 python3 - <<'PY' > /tmp/switchboard-hosts.$$
 import json, os
-for p in ("~/.config/switchboard/menubar.json", "~/.config/cc-menubar/config.json"):
-    if os.path.exists(os.path.expanduser(p)):
-        cfg = json.load(open(os.path.expanduser(p)))
-        break
-else:
-    raise SystemExit("no menubar config found")
-for h in cfg["hosts"]:
+for h in json.load(open(os.path.expanduser("~/.config/switchboard/menubar.json")))["hosts"]:
     print(h["name"], h.get("ssh") or "-")
 PY
 files=(room.py room_todo.py room_codex.py room_server.py)

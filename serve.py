@@ -31,14 +31,13 @@ for asset in ("room.js", "room.css"):
 TASK_CMDS = {"add", "set", "edit", "review", "collect", "send"}
 INSIGHT_CMDS = {"run", "sync", "preview", "apply", "deny", "keep"}
 SNAPSHOT = Path.home() / ".cache" / "switchboard" / "menubar" / "sessions.json"
-LEGACY_SNAPSHOT = Path.home() / ".cache" / "cc-menubar" / "sessions.json"
 STALE_AFTER = 15          # seconds; the menu bar app rewrites the snapshot every poll (~5 s)
 _refreshing = threading.Lock()
 
 
 def menubar_script():
     cfg = json.loads((HERE / "config.json").read_text()) if (HERE / "config.json").exists() else {}
-    p = Path(os.path.expanduser(cfg.get("menubar") or cfg.get("ccMenubar") or str(HERE / "menubar" / "switchboard-menubar.py")))
+    p = Path(os.path.expanduser(cfg.get("menubar") or str(HERE / "menubar" / "switchboard-menubar.py")))
     return p if p.exists() else None
 
 
@@ -57,9 +56,8 @@ def refresh_snapshot():
 
 
 def sessions_payload():
-    src = SNAPSHOT if SNAPSHOT.exists() else (LEGACY_SNAPSHOT if LEGACY_SNAPSHOT.exists() else SNAPSHOT)
     try:
-        snap = json.loads(src.read_text())
+        snap = json.loads(SNAPSHOT.read_text())
     except (OSError, ValueError):
         snap = {"generated": 0, "hosts": [], "sessions": []}
     age = time.time() - snap.get("generated", 0)

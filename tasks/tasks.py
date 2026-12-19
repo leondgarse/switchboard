@@ -40,11 +40,7 @@ ROOT_DIR = HERE.parent
 TASKS_MD, REVIEWS, OUT_JS = HERE / "tasks.md", HERE / "reviews.json", HERE / "tasks.js"
 WORKSPACE = Path(os.path.expanduser("~/workspace"))
 HOSTS_CONFIG = Path(os.path.expanduser("~/.config/switchboard/menubar.json"))
-if not HOSTS_CONFIG.exists() and Path(os.path.expanduser("~/.config/cc-menubar/config.json")).exists():
-    HOSTS_CONFIG = Path(os.path.expanduser("~/.config/cc-menubar/config.json"))
 SNAPSHOT = Path(os.path.expanduser("~/.cache/switchboard/menubar/sessions.json"))   # switchboard-menubar's sessions, every ~5 s
-if not SNAPSHOT.exists() and Path(os.path.expanduser("~/.cache/cc-menubar/sessions.json")).exists():
-    SNAPSHOT = Path(os.path.expanduser("~/.cache/cc-menubar/sessions.json"))
 REMOTE_CACHE = Path(os.path.expanduser("~/.cache/switchboard/todos"))   # per host: last TODO read, repo list
 REMOTE_TTL = 60   # seconds a host's TODO files are reused before collect asks it again
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
