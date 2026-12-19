@@ -1207,6 +1207,7 @@ def run_tray_app() -> int:
             self.tick_timer_id: Optional[int] = None
             self._open_menus = set()
             self._dirty_menus = set()
+            self._rebuild_timers: Dict[Gtk.Menu, int] = {}
 
             saved_state = os.environ.get("SWITCHBOARD_MENUBAR_STATE")
             if saved_state:
@@ -1336,12 +1337,25 @@ def run_tray_app() -> int:
 
         def _on_menu_event(self, _item, event_id: str, _data, _timestamp: int, menu: Gtk.Menu) -> bool:
             if event_id == "opened":
+                tid = self._rebuild_timers.pop(menu, None)
+                if tid is not None:
+                    GLib.source_remove(tid)
                 self._open_menus.add(menu)
             elif event_id == "closed":
                 self._open_menus.discard(menu)
                 if menu in self._dirty_menus:
-                    self._dirty_menus.discard(menu)
-                    self.rebuild_menu(menu)
+                    # Defer rebuild so libdbusmenu finishes dispatching `activate`
+                    # to the clicked item before we remove/destroy it.
+                    tid = self._rebuild_timers.pop(menu, None)
+                    if tid is not None:
+                        GLib.source_remove(tid)
+                    def _do_rebuild(m=menu) -> bool:
+                        self._rebuild_timers.pop(m, None)
+                        if m not in self._open_menus and m in self._dirty_menus:
+                            self._dirty_menus.discard(m)
+                            self.rebuild_menu(m)
+                        return False
+                    self._rebuild_timers[menu] = GLib.timeout_add(300, _do_rebuild)
             return False
 
         def render_title(self) -> None:
