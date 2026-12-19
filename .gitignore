@@ -12,3 +12,5 @@ tasks/tasks.md
 tasks/reviews.json
 # personal: transcript extracts, labels and rule cards, written by the Insights tab
 insights/data/
+# cc-menubar build artifacts
+menubar/build/

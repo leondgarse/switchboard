@@ -1,7 +1,8 @@
 # switchboard
 
 A map of the repos under `~/workspace` and the Claude Code sessions running in them (`scan.py`, `serve.py`,
-`index.html`), a task list (`tasks/`), and `room/`: a mailbox that lets sessions on several hosts message each other.
+`index.html`), a task list (`tasks/`), `room/`: a mailbox that lets sessions on several hosts message each other,
+and `menubar/`: the cc-menubar tray app (macOS Swift, Linux AppIndicator/GTK3) that writes `~/.cache/cc-menubar/sessions.json`.
 README.md describes all three; read its Room section before changing `room/`.
 
 ## Working here
@@ -55,3 +56,11 @@ README.md describes all three; read its Room section before changing `room/`.
   objects, so stubbing a module attribute is not enough; swap the stub into the table too.
 - **Schema changes:** back up the database on MS first
   (`sqlite3 ~/.local/share/switchboard/room.db ".backup …"`), and migrate in `Room.__init__` (see the `version` column).
+
+## menubar/
+
+- Not part of the `switchboard-room` PyPI package (`.github/workflows/publish.yml` stays scoped to `room/`).
+- Linux runs under `/usr/bin/python3` (needs system `PyGObject` + `Gtk 3.0` + `AyatanaAppIndicator3`); macOS builds
+  `Sources/main.swift` into `CCMenubar.app`. Install with `menubar/build.sh --install`.
+- Config/cache paths stay `~/.config/cc-menubar/` and `~/.cache/cc-menubar/`.
+- Tests: `/usr/bin/python3 -m unittest discover -s menubar/tests -v`.
