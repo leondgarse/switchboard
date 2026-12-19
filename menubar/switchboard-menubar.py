@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """
-cc-menubar — Linux (AppIndicator / GTK3) & CLI menu bar monitor for running
+switchboard-menubar — Linux (AppIndicator / GTK3) & CLI menu bar monitor for running
 Antigravity CLI (agy), Claude Code, and Codex sessions, locally and over SSH.
 """
 
@@ -20,9 +20,10 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-CONFIG_DIR = Path.home() / ".config" / "cc-menubar"
-CONFIG_PATH = CONFIG_DIR / "config.json"
-CACHE_DIR = Path.home() / ".cache" / "cc-menubar"
+CONFIG_DIR = Path.home() / ".config" / "switchboard"
+CONFIG_PATH = CONFIG_DIR / "menubar.json"
+LEGACY_CONFIG_PATH = Path.home() / ".config" / "cc-menubar" / "config.json"
+CACHE_DIR = Path.home() / ".cache" / "switchboard" / "menubar"
 USAGE_PATH = CACHE_DIR / "usage.json"
 ICON_DIR = CACHE_DIR / "icons"
 
@@ -30,7 +31,7 @@ SSH_OPTS = [
     "-o", "BatchMode=yes",
     "-o", "ConnectTimeout=5",
     "-o", "ControlMaster=auto",
-    "-o", "ControlPath=/tmp/cc-menubar-%C",
+    "-o", "ControlPath=/tmp/switchboard-menubar-%C",
     "-o", "ControlPersist=600",
 ]
 
@@ -241,16 +242,18 @@ for cid, (pid, _) in locks.items():
 PYEOF
 fi
 
-# 3. Usage limits saved by statusline.sh (cc-menubar), with the file's mtime.
-u="$HOME/.cache/cc-menubar/usage.json"
+# 3. Usage limits saved by statusline.sh (switchboard-menubar), with the file's mtime.
+u="$HOME/.cache/switchboard/menubar/usage.json"
+[ -f "$u" ] || u="$HOME/.cache/cc-menubar/usage.json"
 if [ -f "$u" ]; then printf 'USAGE\t%s\t%s\n' "$(date -r "$u" +%s)" "$(tr -d '\n\t' < "$u")"; fi
-au="$HOME/.cache/cc-menubar/agy-usage.json"
+au="$HOME/.cache/switchboard/menubar/agy-usage.json"
+[ -f "$au" ] || au="$HOME/.cache/cc-menubar/agy-usage.json"
 if [ -f "$au" ]; then printf 'AGY_USAGE\t%s\t%s\n' "$(date -r "$au" +%s)" "$(tr -d '\n\t' < "$au")"; fi
 
-# 4. Is the cc-menubar status line hook set up here?
+# 4. Is the switchboard-menubar status line hook set up here?
 s="$HOME/.claude/settings.json"
 gs="$HOME/.gemini/antigravity-cli/settings.json"
-if grep -q 'cc-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
+if grep -qE '(switchboard|cc)-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
 elif grep -q '"statusLine"' "$s" "$gs" 2>/dev/null; then h=other
 elif [ -d "$HOME/.claude" ] || [ -d "$HOME/.gemini/antigravity-cli" ]; then h=none
 else h=no_claude; fi
@@ -324,9 +327,10 @@ class HostResult:
 
 
 def load_config() -> Config:
-    if CONFIG_PATH.exists():
+    src = CONFIG_PATH if CONFIG_PATH.exists() else (LEGACY_CONFIG_PATH if LEGACY_CONFIG_PATH.exists() else None)
+    if src is not None:
         try:
-            raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            raw = json.loads(src.read_text(encoding="utf-8"))
             hosts = [
                 HostConfig(name=h["name"], ssh=h.get("ssh"))
                 for h in raw.get("hosts", [{"name": "local"}])
@@ -346,7 +350,7 @@ def load_config() -> Config:
             pass
     cfg = Config()
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    if not CONFIG_PATH.exists():
+    if not CONFIG_PATH.exists() and not LEGACY_CONFIG_PATH.exists():
         data = {
             "hosts": [{"name": h.name, **({"ssh": h.ssh} if h.ssh else {})} for h in cfg.hosts],
             "interval": int(cfg.interval),
@@ -914,8 +918,8 @@ def render_compact_title(
 
 def ensure_icons() -> str:
     """
-    Create small SVG icons for Claude Code ('cc-menubar-clawd.svg') and
-    Antigravity CLI ('cc-menubar-agy.svg').
+    Create small SVG icons for Claude Code ('switchboard-menubar-clawd.svg') and
+    Antigravity CLI ('switchboard-menubar-agy.svg').
     """
     ICON_DIR.mkdir(parents=True, exist_ok=True)
     clawd_svg = (
@@ -934,7 +938,7 @@ def ensure_icons() -> str:
         "</g>"
         "</svg>\n"
     )
-    (ICON_DIR / "cc-menubar-clawd.svg").write_text(clawd_svg, encoding="utf-8")
+    (ICON_DIR / "switchboard-menubar-clawd.svg").write_text(clawd_svg, encoding="utf-8")
 
     agy_svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
@@ -949,11 +953,11 @@ def ensure_icons() -> str:
         '<path fill="url(#agyGrad)" d="M8 1.8 C6.1 1.8 4.9 4.5 3.4 8.6 C2.3 11.5 1.4 13.1 2.0 13.8 C2.6 14.4 3.8 13.4 5.1 11.3 C6.2 9.4 7.0 8.3 8.0 8.3 C9.0 8.3 9.8 9.4 10.9 11.3 C12.2 13.4 13.4 14.4 14.0 13.8 C14.6 13.1 13.7 11.5 12.6 8.6 C11.1 4.5 9.9 1.8 8 1.8 Z"/>'
         "</svg>\n"
     )
-    (ICON_DIR / "cc-menubar-agy.svg").write_text(agy_svg, encoding="utf-8")
+    (ICON_DIR / "switchboard-menubar-agy.svg").write_text(agy_svg, encoding="utf-8")
     codex_svg = Path(__file__).resolve().with_name("chatgpt.svg")
     if not codex_svg.exists():
         codex_svg = Path(__file__).resolve().parent / "assets" / "chatgpt.svg"
-    (ICON_DIR / "cc-menubar-codex.svg").write_text(
+    (ICON_DIR / "switchboard-menubar-codex.svg").write_text(
         codex_svg.read_text(encoding="utf-8").replace('<svg ', '<svg fill="#10A37F" ', 1),
         encoding="utf-8")
     return str(ICON_DIR)
@@ -970,7 +974,7 @@ def escape_dbusmenu_label(text: str) -> str:
 def send_notification(title: str, body: str) -> None:
     if shutil.which("notify-send"):
         subprocess.Popen(
-            ["notify-send", "-a", "cc-menubar", title, body],
+            ["notify-send", "-a", "switchboard-menubar", title, body],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -1127,7 +1131,7 @@ def has_tool_sessions(results: List[HostResult], tool: str) -> bool:
     )
 
 
-SNAPSHOT_PATH = Path.home() / ".cache" / "cc-menubar" / "sessions.json"
+SNAPSHOT_PATH = CACHE_DIR / "sessions.json"
 
 
 def write_snapshot(results: List[HostResult]) -> None:
@@ -1173,7 +1177,7 @@ def run_once_cli() -> int:
         segs.append(f"[AGY] {render_compact_title(results, {}, cfg.maxWidth, tool='agy')}")
     if show_codex:
         segs.append(f"[Codex] {render_compact_title(results, {}, cfg.maxWidth, tool='codex')}")
-    print("Top bar: " + ("   ".join(segs) or "CCMenubar") + "\n")
+    print("Top bar: " + ("   ".join(segs) or "SwitchboardMenubar") + "\n")
     for r in results:
         hdr = f"[{r.host.name}]"
         if r.error:
@@ -1199,7 +1203,7 @@ def run_tray_app() -> int:
     try:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        print("cc-menubar is already running.", file=sys.stderr)
+        print("switchboard-menubar is already running.", file=sys.stderr)
         return 0
 
     gi.require_version("Gtk", "3.0")
@@ -1227,7 +1231,7 @@ def run_tray_app() -> int:
             self._open_menus = set()
             self._dirty_menus = set()
 
-            saved_state = os.environ.get("CC_MENUBAR_STATE")
+            saved_state = os.environ.get("SWITCHBOARD_MENUBAR_STATE")
             if saved_state:
                 try:
                     st = json.loads(saved_state)
@@ -1241,8 +1245,8 @@ def run_tray_app() -> int:
             icon_theme_path = ensure_icons()
             # Register AGY first and CC second so CC is at index 1 (leftmost) and AGY is right next to it
             self.indicator_agy = AppIndicator3.Indicator.new(
-                "cc-menubar-agy",
-                "cc-menubar-agy",
+                "switchboard-menubar-agy",
+                "switchboard-menubar-agy",
                 AppIndicator3.IndicatorCategory.APPLICATION_STATUS,
             )
             self.indicator_agy.set_icon_theme_path(icon_theme_path)
@@ -1253,8 +1257,8 @@ def run_tray_app() -> int:
             self._watch_menu_state(self.indicator_agy, self.menu_agy)
 
             self.indicator_cc = AppIndicator3.Indicator.new(
-                "cc-menubar-cc",
-                "cc-menubar-clawd",
+                "switchboard-menubar-cc",
+                "switchboard-menubar-clawd",
                 AppIndicator3.IndicatorCategory.APPLICATION_STATUS,
             )
             self.indicator_cc.set_icon_theme_path(icon_theme_path)
@@ -1265,7 +1269,7 @@ def run_tray_app() -> int:
             self._watch_menu_state(self.indicator_cc, self.menu_cc)
 
             self.indicator_codex = AppIndicator3.Indicator.new(
-                "cc-menubar-codex", "cc-menubar-codex", AppIndicator3.IndicatorCategory.APPLICATION_STATUS)
+                "switchboard-menubar-codex", "switchboard-menubar-codex", AppIndicator3.IndicatorCategory.APPLICATION_STATUS)
             self.indicator_codex.set_icon_theme_path(icon_theme_path)
             self.indicator_codex.set_status(AppIndicator3.IndicatorStatus.PASSIVE)
             self.menu_codex = Gtk.Menu()
@@ -1377,7 +1381,7 @@ def run_tray_app() -> int:
                 self.indicator_codex.set_label("", "")
                 self.indicator_codex.set_status(AppIndicator3.IndicatorStatus.PASSIVE)
             if show_cc or placeholder:
-                self.cc_label = "CCMenubar" if placeholder else render_compact_title(self.results, self.last_finished, widths["cc"], tool="cc")
+                self.cc_label = "SwitchboardMenubar" if placeholder else render_compact_title(self.results, self.last_finished, widths["cc"], tool="cc")
                 self.indicator_cc.set_label(self.cc_label, self.cc_label)
                 self.indicator_cc.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
             else:
@@ -1396,7 +1400,7 @@ def run_tray_app() -> int:
             """
             ubuntu-appindicators inserts each newly-registered StatusNotifierItem at index 1
             (the leftmost tray slot). Since we register AGY then CC, the end of
-            RegisteredStatusNotifierItems should be [..., '.../cc_menubar_agy', '.../cc_menubar_cc']
+            RegisteredStatusNotifierItems should be [..., '.../switchboard_menubar_agy', '.../switchboard_menubar_cc']
             so on screen from left to right it reads: [CC icon] ... [AGY icon] ...
             """
             if time.time() - self.start_time < 8.0:
@@ -1414,12 +1418,12 @@ def run_tray_app() -> int:
                     500,
                     None,
                 )
-                items = [i for i in ret.unpack()[0] if not i.endswith("/cc_menubar_codex")]
-                has_cc = any(i.endswith("/cc_menubar_cc") for i in items)
-                has_agy = any(i.endswith("/cc_menubar_agy") for i in items)
+                items = [i for i in ret.unpack()[0] if not i.endswith("/switchboard_menubar_codex")]
+                has_cc = any(i.endswith("/switchboard_menubar_cc") for i in items)
+                has_agy = any(i.endswith("/switchboard_menubar_agy") for i in items)
                 if has_cc and has_agy and len(items) >= 2:
-                    if not (items[-2].endswith("/cc_menubar_agy") and items[-1].endswith("/cc_menubar_cc")):
-                        os.environ["CC_MENUBAR_STATE"] = json.dumps(
+                    if not (items[-2].endswith("/switchboard_menubar_agy") and items[-1].endswith("/switchboard_menubar_cc")):
+                        os.environ["SWITCHBOARD_MENUBAR_STATE"] = json.dumps(
                             {
                                 "last_status": self.last_status,
                                 "last_finished": self.last_finished,
@@ -1660,7 +1664,7 @@ def run_tray_app() -> int:
         def on_enable_usage(self, _item: Gtk.MenuItem, host_names: List[str]) -> None:
             installer = Path(__file__).resolve().parent / "install-statusline.sh"
             if not installer.exists():
-                send_notification("cc-menubar", f"Missing {installer}")
+                send_notification("switchboard-menubar", f"Missing {installer}")
                 return
             hosts = [h for h in self.config.hosts if h.name in host_names]
             opts = " ".join(SSH_OPTS)

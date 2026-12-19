@@ -3,7 +3,7 @@
 
   python3 move_session.py <session-id> <from-host> <to-host> [--force]
 
-Hosts are the names in cc-menubar's session snapshot (~/.cache/cc-menubar/sessions.json), e.g. Local, RTX, MS.
+Hosts are the names in switchboard-menubar's session snapshot (~/.cache/switchboard/menubar/sessions.json), e.g. Local, RTX, MS.
 Copies ~/.claude/projects/<project>/<id>.jsonl and its <id>/ folder (subagent transcripts, tool results),
 rewrites the source home directory (and its real path, if home is a symlink) to the destination's, also in its
 ~/.claude/projects folder form (-Users-me-… becomes -home-me-…), and writes them
@@ -15,7 +15,7 @@ Prints one JSON object; a refusal that --force overrides carries "forceable": tr
 import io, json, re, shlex, subprocess, sys, tarfile
 from pathlib import Path
 
-SNAPSHOT = Path.home() / ".cache" / "cc-menubar" / "sessions.json"
+SNAPSHOT = Path.home() / ".cache" / "switchboard" / "menubar" / "sessions.json"
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 UUID_RE = re.compile(rb'"uuid":"([^"]+)"')

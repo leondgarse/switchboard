@@ -3,7 +3,7 @@
 
   python3 serve.py            # http://127.0.0.1:8767
 
-GET  /api/sessions                    -> cc-menubar's session snapshot (refreshed when stale)
+GET  /api/sessions                    -> switchboard-menubar's session snapshot (refreshed when stale)
 GET  /api/room                        -> the room server's state (links, messages, unread), if configured
 POST /api/layout  {id: [x, y], ...}   -> merged into layout.json
 POST /api/config  {exclude: [...], center: "..."} -> merged into config.json
@@ -30,20 +30,21 @@ for asset in ("room.js", "room.css"):
     PUBLIC["/room/room_ui/" + asset] = "room/room_ui/" + asset
 TASK_CMDS = {"add", "set", "edit", "review", "collect", "send"}
 INSIGHT_CMDS = {"run", "sync", "preview", "apply", "deny", "keep"}
-SNAPSHOT = Path.home() / ".cache" / "cc-menubar" / "sessions.json"
+SNAPSHOT = Path.home() / ".cache" / "switchboard" / "menubar" / "sessions.json"
+LEGACY_SNAPSHOT = Path.home() / ".cache" / "cc-menubar" / "sessions.json"
 STALE_AFTER = 15          # seconds; the menu bar app rewrites the snapshot every poll (~5 s)
 _refreshing = threading.Lock()
 
 
-def cc_menubar_script():
+def menubar_script():
     cfg = json.loads((HERE / "config.json").read_text()) if (HERE / "config.json").exists() else {}
-    p = Path(os.path.expanduser(cfg.get("ccMenubar", "~/workspace/cc-menubar/cc-menubar.py")))
+    p = Path(os.path.expanduser(cfg.get("menubar") or cfg.get("ccMenubar") or str(HERE / "menubar" / "switchboard-menubar.py")))
     return p if p.exists() else None
 
 
 def refresh_snapshot():
-    """Collect once via cc-menubar.py when the app isn't keeping the snapshot fresh. Never blocks a request."""
-    script = cc_menubar_script()
+    """Collect once via switchboard-menubar.py when the app isn't keeping the snapshot fresh. Never blocks a request."""
+    script = menubar_script()
     if not script or not _refreshing.acquire(blocking=False):
         return
     def work():
@@ -56,15 +57,16 @@ def refresh_snapshot():
 
 
 def sessions_payload():
+    src = SNAPSHOT if SNAPSHOT.exists() else (LEGACY_SNAPSHOT if LEGACY_SNAPSHOT.exists() else SNAPSHOT)
     try:
-        snap = json.loads(SNAPSHOT.read_text())
+        snap = json.loads(src.read_text())
     except (OSError, ValueError):
         snap = {"generated": 0, "hosts": [], "sessions": []}
     age = time.time() - snap.get("generated", 0)
     if age > STALE_AFTER:
         refresh_snapshot()
     snap["age"] = round(age, 1)
-    snap["collector"] = bool(cc_menubar_script())
+    snap["collector"] = bool(menubar_script())
     return snap
 
 

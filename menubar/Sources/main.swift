@@ -1,4 +1,4 @@
-// cc-menubar — macOS menu bar monitor for Claude Code, Antigravity, and Codex.
+// switchboard-menubar — macOS menu bar monitor for Claude Code, Antigravity, and Codex.
 // Reads Claude Code's peer registry (~/.claude/sessions/<pid>.json) on each host.
 // That registry is an internal format and may change after a Claude Code upgrade.
 import Cocoa
@@ -33,11 +33,16 @@ struct Config: Codable {
 }
 
 let configDir = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent(".config/cc-menubar")
-let configURL = configDir.appendingPathComponent("config.json")
+    .appendingPathComponent(".config/switchboard")
+let configURL = configDir.appendingPathComponent("menubar.json")
+let legacyConfigURL = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent(".config/cc-menubar/config.json")
 
 func loadConfig() -> Config {
-    if let data = try? Data(contentsOf: configURL),
+    let src = FileManager.default.fileExists(atPath: configURL.path) ? configURL :
+              (FileManager.default.fileExists(atPath: legacyConfigURL.path) ? legacyConfigURL : nil)
+    if let url = src,
+       let data = try? Data(contentsOf: url),
        let cfg = try? JSONDecoder().decode(Config.self, from: data) {
         return cfg
     }
@@ -45,7 +50,8 @@ func loadConfig() -> Config {
                      hosts: [HostConfig(name: "local", ssh: nil)])
     try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
     let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-    if !FileManager.default.fileExists(atPath: configURL.path) {
+    if !FileManager.default.fileExists(atPath: configURL.path) &&
+       !FileManager.default.fileExists(atPath: legacyConfigURL.path) {
         try? enc.encode(def).write(to: configURL)
     }
     return def
@@ -199,15 +205,17 @@ for cid, (pid, _) in locks.items():
     print(f"{json.dumps(obj, separators=(',', ':'))}\t{(title or '').replace(chr(10), ' ').replace(chr(9), ' ').strip()}")
 PYEOF
 fi
-# Usage limits saved by statusline.sh (cc-menubar), with the file's mtime.
-u="$HOME/.cache/cc-menubar/usage.json"
+# Usage limits saved by statusline.sh (switchboard-menubar), with the file's mtime.
+u="$HOME/.cache/switchboard/menubar/usage.json"
+[ -f "$u" ] || u="$HOME/.cache/cc-menubar/usage.json"
 if [ -f "$u" ]; then printf 'USAGE\t%s\t%s\n' "$(date -r "$u" +%s)" "$(tr -d '\n\t' < "$u")"; fi
-au="$HOME/.cache/cc-menubar/agy-usage.json"
+au="$HOME/.cache/switchboard/menubar/agy-usage.json"
+[ -f "$au" ] || au="$HOME/.cache/cc-menubar/agy-usage.json"
 if [ -f "$au" ]; then printf 'AGY_USAGE\t%s\t%s\n' "$(date -r "$au" +%s)" "$(tr -d '\n\t' < "$au")"; fi
-# Is the cc-menubar status line hook set up here? installed / other (a different status line) / none
+# Is the switchboard-menubar status line hook set up here? installed / other (a different status line) / none
 s="$HOME/.claude/settings.json"
 gs="$HOME/.gemini/antigravity-cli/settings.json"
-if grep -q 'cc-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
+if grep -qE '(switchboard|cc)-menubar-statusline' "$s" "$gs" 2>/dev/null; then h=installed
 elif grep -q '"statusLine"' "$s" "$gs" 2>/dev/null; then h=other; else h=none; fi
 printf 'HOOK\t%s\n' "$h"
 """#
@@ -243,14 +251,14 @@ struct HostResult {
     let host: HostConfig
     var sessions: [Session] = []
     var error: String?
-    var usage: (json: Data, time: Date)?       // this host's ~/.cache/cc-menubar/usage.json
-    var agyUsage: (json: Data, time: Date)?    // this host's ~/.cache/cc-menubar/agy-usage.json
+    var usage: (json: Data, time: Date)?       // this host's ~/.cache/switchboard/menubar/usage.json
+    var agyUsage: (json: Data, time: Date)?    // this host's ~/.cache/switchboard/menubar/agy-usage.json
     var codexUsage: (json: Data, time: Date)?
     var hook: String?                          // status line hook: installed / other / none
 }
 
 let sshOpts = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
-               "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/cc-menubar-%C",
+               "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/switchboard-menubar-%C",
                "-o", "ControlPersist=600"]
 
 /// Runs a process with optional stdin, killing it after `timeout` seconds.
@@ -333,9 +341,9 @@ func collect(_ host: HostConfig) -> HostResult {
 }
 
 // MARK: - Snapshot
-// Every host's sessions as JSON for other tools (e.g. switchboard): ~/.cache/cc-menubar/sessions.json
+// Every host's sessions as JSON for other tools (e.g. switchboard): ~/.cache/switchboard/menubar/sessions.json
 
-let snapshotURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/cc-menubar/sessions.json")
+let snapshotURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/switchboard/menubar/sessions.json")
 
 @discardableResult
 func writeSnapshot(_ results: [HostResult]) -> String {
@@ -409,7 +417,7 @@ func shortPath(_ p: String) -> String {
 
 struct UsageWindow { let pct: Double; let resetsAt: Date }
 
-let usageURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/cc-menubar/usage.json")
+let usageURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/switchboard/menubar/usage.json")
 
 /// Per active window, use the latest Codex observation or the highest Claude percentage.
 /// Assumes all hosts use the same Claude account.
@@ -490,7 +498,7 @@ struct AgyUsage {
     var tpPct: Double? { tpWeekly?.usedPct ?? tp5h?.usedPct }
 }
 
-let agyUsageURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/cc-menubar/agy-usage.json")
+let agyUsageURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/switchboard/menubar/agy-usage.json")
 
 func readAgyUsage(_ results: [HostResult]) -> AgyUsage {
     var candidates = results.compactMap { r in r.agyUsage.map { ($0.json, $0.time, r.host.name) } }
@@ -774,7 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             && fm.fileExists(atPath: dir.appendingPathComponent("graph.js").path) ? dir : nil
     }
 
-    /// Opening the app again (Spotlight, Finder, `open -a CCMenubar`) shows the Sessions board.
+    /// Opening the app again (Spotlight, Finder, `open -a SwitchboardMenubar`) shows the Sessions board.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openBoard()
         return false
@@ -931,7 +939,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let showCodex = config.shows("codex") && hasCodex
         let showCC = config.shows("cc") && (hasCC || (!showAgy && !showCodex))
         if !showCC && !showAgy && !showCodex {
-            return NSAttributedString(string: "CCMenubar")
+            return NSAttributedString(string: "SwitchboardMenubar")
         }
         let timeAttr: [NSAttributedString.Key: Any] = [.foregroundColor: usageColorTeal]
         func clip(_ s: String) -> String { s.count > nameLen ? String(s.prefix(nameLen - 1)) + "…" : s }
@@ -1280,7 +1288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         for r in results where r.hook == "other" {
             let mi = NSMenuItem(title: "\(r.host.name): has its own status line, usage not tracked", action: nil, keyEquivalent: "")
-            mi.toolTip = "cc-menubar won't replace an existing statusLine in ~/.claude/settings.json."
+            mi.toolTip = "switchboard-menubar won't replace an existing statusLine in ~/.claude/settings.json."
             mi.isEnabled = true
             menu.addItem(mi)
         }
@@ -1358,8 +1366,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.messageText = "Enable usage tracking on \(names.joined(separator: ", "))?"
         alert.informativeText = """
             Claude Code only reports 5-hour and weekly usage to status line scripts. This will:
-            • copy a small script to ~/.claude/cc-menubar-statusline.sh
-            • set "statusLine" in ~/.claude/settings.json to run it (a backup is saved as settings.json.bak-cc-menubar)
+            • copy a small script to ~/.claude/switchboard-menubar-statusline.sh
+            • set "statusLine" in ~/.claude/settings.json to run it (a backup is saved as settings.json.bak-switchboard-menubar)
 
             Sessions will show "5h 59% · wk 49%" as their status line. An existing status line is never replaced.
             """
@@ -1406,7 +1414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             let a = NSAlert()
             a.messageText = "Could not change Launch at login"
-            a.informativeText = "\(error.localizedDescription)\n\nYou can add CCMenubar manually in System Settings → General → Login Items."
+            a.informativeText = "\(error.localizedDescription)\n\nYou can add SwitchboardMenubar manually in System Settings → General → Login Items."
             a.runModal()
         }
         if svc.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
@@ -1455,7 +1463,7 @@ app.run()
 
 
 // MARK: - Sessions board
-// switchboard's page in a window. cc-menubar feeds it sessions + room state on every poll; the page sends back
+// switchboard's page in a window. switchboard-menubar feeds it sessions + room state on every poll; the page sends back
 // actions: jump to a session, save an edit (layout/config/labels json), re-tidy the layout.
 
 final class Board: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
@@ -1475,7 +1483,7 @@ final class Board: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUID
 
     private func build() {
         let cfg = WKWebViewConfiguration()
-        cfg.userContentController.add(self, name: "ccmenubar")
+        cfg.userContentController.add(self, name: "switchboardMenubar")
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self
         w.uiDelegate = self

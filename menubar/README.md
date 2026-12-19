@@ -1,8 +1,8 @@
-# cc-menubar
+# switchboard-menubar
 
-macOS and Linux menu bar monitor for running **Claude Code**, **Antigravity CLI (`agy`)**, and **Codex** sessions, locally and on SSH servers.
+macOS and Linux menu bar monitor for running **Claude Code**, **Antigravity CLI (`agy`)**, and **Codex** sessions, locally and on SSH servers. Now part of [switchboard](../README.md) under `menubar/`.
 
-![cc-menubar on macOS showing Claude Code, Antigravity, and Codex usage and session status across hosts, with the local session list open](assets/cc-menubar-macos.png)
+![switchboard-menubar on macOS showing Claude Code, Antigravity, and Codex usage and session status across hosts, with the local session list open](assets/cc-menubar-macos.png)
 
 It reads:
 - Claude Code's session registry (`~/.claude/sessions/<pid>.json`)
@@ -14,11 +14,13 @@ on every configured host.
 
 ## Build / install
 
-    ./build.sh            # macOS -> build/CCMenubar.app | Linux -> build/cc-menubar
-    ./build.sh --install  # macOS -> ~/Applications/CCMenubar.app | Linux -> ~/.local/bin/cc-menubar + autostart
+Run from `menubar/` (or invoke `menubar/build.sh` directly):
 
-- **macOS**: Enable **Launch at login** in the menu bar dropdown (or add `~/Applications/CCMenubar.app` under System Settings → General → Login Items).
-- **Linux (Ubuntu / GNOME AppIndicator)**: Uses `/usr/bin/python3` with `AyatanaAppIndicator3` + GTK3 (included out of the box on Ubuntu Desktop). `./build.sh --install` installs to `~/.local/share/cc-menubar`, links `~/.local/bin/cc-menubar`, adds `~/.config/autostart/cc-menubar.desktop`, and launches it in the top bar. You can also test from the terminal with `./cc-menubar.py --once`.
+    ./build.sh            # macOS -> build/SwitchboardMenubar.app | Linux -> build/switchboard-menubar
+    ./build.sh --install  # macOS -> ~/Applications/SwitchboardMenubar.app | Linux -> ~/.local/bin/switchboard-menubar + systemd user service
+
+- **macOS**: Enable **Launch at login** in the menu bar dropdown (or add `~/Applications/SwitchboardMenubar.app` under System Settings → General → Login Items).
+- **Linux (Ubuntu / GNOME AppIndicator)**: Uses `/usr/bin/python3` with `AyatanaAppIndicator3` + GTK3 (included out of the box on Ubuntu Desktop). `./build.sh --install` installs to `~/.local/share/switchboard-menubar`, links `~/.local/bin/switchboard-menubar`, enables `~/.config/systemd/user/switchboard-menubar.service` when `systemctl --user` is running (otherwise adds `~/.config/autostart/switchboard-menubar.desktop`), and launches it in the top bar. You can also test from the terminal with `./switchboard-menubar.py --once`.
 
 ## Menu bar
 
@@ -54,7 +56,7 @@ internal and may change in future Codex releases.
 ## Usage limits (5-hour / weekly)
 
 Claude Code passes your subscription usage to status line scripts. `statusline.sh` saves it to
-`~/.cache/cc-menubar/usage.json` for the app and prints `5h 59% · wk 49%` as your status line.
+`~/.cache/switchboard/menubar/usage.json` for the app and prints `5h 59% · wk 49%` as your status line.
 Percentages are cyan, orange from 70% and red from 90%; the dropdown shows when each window resets.
 
 The dropdown offers **Enable usage tracking on <host>…** for every host that isn't set up yet, and does
@@ -63,7 +65,7 @@ it after you confirm. Or from a shell:
     ./install-statusline.sh              # this Mac
     ./install-statusline.sh <ssh-dest>   # a server (needs jq or python3 there)
 
-This sets `statusLine` in `~/.claude/settings.json` (backup saved as `settings.json.bak-cc-menubar`)
+This sets `statusLine` in `~/.claude/settings.json` (backup saved as `settings.json.bak-switchboard-menubar`)
 and leaves an existing, different status line alone.
 
 Claude usage comes from Claude Code’s status line. It can lag the Claude app or website and
@@ -85,7 +87,7 @@ weekly usage when available. For quotas without a reset time, the app uses the l
 reading only when no active dated reading exists, for at most the length of that window.
 Expired readings disappear until the tool provides new data.
 
-## Config: `~/.config/cc-menubar/config.json`
+## Config: `~/.config/switchboard/menubar.json`
 
 ```json
 {
@@ -106,15 +108,15 @@ Expired readings disappear until the tool provides new data.
 
 `ssh` is any destination `ssh` accepts (your `~/.ssh/config` aliases work). Key-based auth is required
 (BatchMode). The remote only needs `sh`, `sed` and `tr` (no jq). Connections are reused through an SSH
-ControlMaster socket (`/tmp/cc-menubar-*`), so polling every few seconds stays cheap.
+ControlMaster socket (`/tmp/switchboard-menubar-*`), so polling every few seconds stays cheap.
 `showClaude`, `showAgy`, and `showCodex` default to `true`. Set any to `false` to hide that tool's
-status, sessions, usage, and notifications. If all three are false, a small CCMenubar entry remains
+status, sessions, usage, and notifications. If all three are false, a small SwitchboardMenubar entry remains
 so you can edit/reload the config. Collection continues so showing a tool again picks up current data.
 After editing, use **Reload config** in the menu.
 
 `switchboardDir` (optional, default `~/workspace/switchboard`): if that folder has switchboard's `index.html`,
-the dropdown offers **Sessions board…** (⌘B), a window with that page fed by cc-menubar's own session data.
-Opening the app again also shows it. If `~/.config/switchboard/room.json` exists, cc-menubar also shows
+the dropdown offers **Sessions board…** (⌘B), a window with that page fed by switchboard-menubar's own session data.
+Opening the app again also shows it. If `~/.config/switchboard/room.json` exists, switchboard-menubar also shows
 unread room messages (✉N) and sends a notification when a session gets one.
 
 ## License

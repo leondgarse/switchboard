@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copy the Room CLI, server and viewer to every host in cc-menubar's config and re-install hooks.
+# Copy the Room CLI, server and viewer to every host in switchboard-menubar's config and re-install hooks.
 #   ./deploy.sh            # all hosts
 # Server host: SERVER_HOST (default MS). The server restarts on the next cron tick (or now, with --restart).
 set -e
@@ -8,7 +8,13 @@ python3 room_todo.py > ../tasks/TODO_FORMAT.md   # the format's one source is ro
 SERVER_HOST=${SERVER_HOST:-MS}
 python3 - <<'PY' > /tmp/switchboard-hosts.$$
 import json, os
-for h in json.load(open(os.path.expanduser("~/.config/cc-menubar/config.json")))["hosts"]:
+for p in ("~/.config/switchboard/menubar.json", "~/.config/cc-menubar/config.json"):
+    if os.path.exists(os.path.expanduser(p)):
+        cfg = json.load(open(os.path.expanduser(p)))
+        break
+else:
+    raise SystemExit("no menubar config found")
+for h in cfg["hosts"]:
     print(h["name"], h.get("ssh") or "-")
 PY
 files=(room.py room_todo.py room_codex.py room_server.py)

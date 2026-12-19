@@ -41,7 +41,7 @@ const msgLine = (room, m) => `#${m.id} ${m.kind} ${roomWho(room, m.sender, m)} â
 // left, the chosen one's thread of bubbles on the right (yours on the right side). Messages show in full. The choice and
 // scroll position survive the 8 s refresh; a thread scrolled to its end stays at its end as messages arrive.
 const standalone = document.body.hasAttribute('data-room-viewer');
-const embeddedRoom = window.webkit?.messageHandlers?.ccmenubar;
+const embeddedRoom = window.webkit?.messageHandlers?.switchboardMenubar;
 const rstate = { server: '', room: null, status: 'Connectingâ€¦', signature: '', request: 0 };
 const roomKey = key => rstate.server && rstate.server !== 'default' ? key + ':' + rstate.server : key;
 const picker = document.createElement('div');
@@ -227,7 +227,7 @@ function renderRoom() {
 // they get theirs from the room's hooks
 
 function markRead(room, c) {
-  if (standalone || window.webkit?.messageHandlers?.ccmenubar || !location.protocol.startsWith('http') || document.hidden || !document.body.classList.contains('tab-room')) return;
+  if (standalone || window.webkit?.messageHandlers?.switchboardMenubar || !location.protocol.startsWith('http') || document.hidden || !document.body.classList.contains('tab-room')) return;
   const r = document.querySelector('#sroom .thread').getBoundingClientRect();
   if (r.bottom < 80 || r.top > innerHeight - 80) return;
   const ids = new Set(c.msgs.map(m => m.id));

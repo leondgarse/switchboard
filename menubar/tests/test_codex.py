@@ -23,7 +23,7 @@ def load(name, path):
 
 
 probe = load('codex_probe', ROOT / 'codex-collector.py')
-app = load('menubar', ROOT / 'cc-menubar.py')
+app = load('menubar', ROOT / 'switchboard-menubar.py')
 
 
 def record(kind, payload, ts='2026-11-12T10:00:00Z'):
@@ -197,7 +197,7 @@ class CodexTests(unittest.TestCase):
         now = time.time()
         def make_sess(host_name, sid, name, tool):
             return app.Session(host_name, None, sid, name, 'idle', None, '', '/tmp', now - 10, tool)
-        local = app.HostResult(app.HostConfig('Local'), sessions=[make_sess('Local', 'a1', 'cc-menubar', 'agy')])
+        local = app.HostResult(app.HostConfig('Local'), sessions=[make_sess('Local', 'a1', 'switchboard-menubar', 'agy')])
         mac = app.HostResult(
             app.HostConfig('MAC'),
             sessions=[make_sess('MAC', 'x1', 'DocAtlas', 'codex'), make_sess('MAC', 'x2', 'keystone', 'codex')],

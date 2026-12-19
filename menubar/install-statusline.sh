@@ -6,11 +6,12 @@
 set -e
 cd "$(dirname "$0")"
 
-copy_cmd='mkdir -p "$HOME/.claude" && cat > "$HOME/.claude/cc-menubar-statusline.sh" && chmod +x "$HOME/.claude/cc-menubar-statusline.sh"'
+copy_cmd='mkdir -p "$HOME/.claude" && cat > "$HOME/.claude/switchboard-menubar-statusline.sh" && chmod +x "$HOME/.claude/switchboard-menubar-statusline.sh"'
 setup=$(cat <<'EOF'
 set -e
 settings="$HOME/.claude/settings.json"
-cmd="~/.claude/cc-menubar-statusline.sh"
+cmd="~/.claude/switchboard-menubar-statusline.sh"
+old_cmd="~/.claude/cc-menubar-statusline.sh"
 [ -f "$settings" ] || echo '{}' > "$settings"
 # Edit settings.json with jq, or python3 if jq is missing.
 if command -v jq >/dev/null 2>&1; then
@@ -23,10 +24,15 @@ else
   echo "failed: needs jq or python3 to edit $settings"; exit 1
 fi
 if [ -z "$cur" ]; then
-  cp "$settings" "$settings.bak-cc-menubar"
+  cp "$settings" "$settings.bak-switchboard-menubar"
   set_hook
   mv "$settings.new" "$settings"
-  echo "installed (backup: $settings.bak-cc-menubar)"
+  echo "installed (backup: $settings.bak-switchboard-menubar)"
+elif [ "$cur" = "$old_cmd" ]; then
+  cp "$settings" "$settings.bak-switchboard-menubar"
+  set_hook
+  mv "$settings.new" "$settings"
+  echo "upgraded hook from cc-menubar (backup: $settings.bak-switchboard-menubar)"
 elif [ "$cur" = "$cmd" ]; then
   echo "already installed (script updated)"
 else
@@ -46,10 +52,15 @@ if [ -d "$agy_dir" ]; then
     set_agy_hook() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["statusLine"]={"command":sys.argv[2]}; json.dump(d,open(sys.argv[1]+".new","w"),indent=2)' "$agy_settings" "$cmd"; }
   fi
   if [ -z "$agy_cur" ]; then
-    cp "$agy_settings" "$agy_settings.bak-cc-menubar"
+    cp "$agy_settings" "$agy_settings.bak-switchboard-menubar"
     set_agy_hook
     mv "$agy_settings.new" "$agy_settings"
-    echo "installed agy hook (backup: $agy_settings.bak-cc-menubar)"
+    echo "installed agy hook (backup: $agy_settings.bak-switchboard-menubar)"
+  elif [ "$agy_cur" = "$old_cmd" ]; then
+    cp "$agy_settings" "$agy_settings.bak-switchboard-menubar"
+    set_agy_hook
+    mv "$agy_settings.new" "$agy_settings"
+    echo "upgraded agy hook from cc-menubar (backup: $agy_settings.bak-switchboard-menubar)"
   elif [ "$agy_cur" = "$cmd" ]; then
     echo "agy hook already installed"
   fi

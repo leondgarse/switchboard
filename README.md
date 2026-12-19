@@ -17,7 +17,7 @@ A map of the git repos under `~/workspace`, plus the Claude Code sessions runnin
   and any you hide with × until a newer message comes (never one with unread messages); **show N older or hidden**
   at its foot brings them back, dimmed, with ↺ to unhide. Only the board hides them: the messages stay on the server.
   The tab's badge counts links and messages waiting for you.
-- **Insights tab** (in the browser or the cc-menubar app): rules learned from your own turns in every host's transcripts, and one global CLAUDE.md for all
+- **Insights tab** (in the browser or the switchboard-menubar app): rules learned from your own turns in every host's transcripts, and one global CLAUDE.md for all
   hosts. See [Insights tab](#insights-tab).
 
 ## Run
@@ -25,8 +25,8 @@ A map of the git repos under `~/workspace`, plus the Claude Code sessions runnin
     python3 scan.py        # scan ~/workspace (about a minute); existing card positions never move
     python3 serve.py       # http://127.0.0.1:8767  (saves edits, serves live sessions)
 
-**Sessions board in cc-menubar (macOS):** choose **Sessions board…** (⌘B) in the cc-menubar dropdown, or open
-CCMenubar.app again. The page opens in a native window. cc-menubar pushes sessions and room state on every poll, so
+**Sessions board in switchboard-menubar (macOS):** choose **Sessions board…** (⌘B) in the switchboard-menubar dropdown, or open
+SwitchboardMenubar.app again. The page opens in a native window. switchboard-menubar pushes sessions and room state on every poll, so
 no `serve.py` is needed. Clicking a session jumps to its tmux pane, and edits are saved through the app.
 
 You can also open `index.html` directly. Without the server, edits are kept in the browser only and there are no live sessions.
@@ -40,14 +40,14 @@ You can also open `index.html` directly. Without the server, edits are kept in t
 
 | File | Tracked | Contents |
 |---|---|---|
-| `config.json` | yes | `center` (hub repo), `exclude` (removed repos), optional `ccMenubar` path |
+| `config.json` | yes | `center` (hub repo), `exclude` (removed repos), optional `menubar` path |
 | `labels.json` | yes | Short label for each `"source>target"` link |
 | `layout.json` | yes | Card positions; written by layout runs and by dragging |
 | `graph.json`, `graph.js`, `vault/` | no | Scan output; `vault/` is an Obsidian-style note per repo |
 
 ## Live sessions
 
-Session data comes from [cc-menubar](../cc-menubar), which already polls every host over SSH. On each poll it writes `~/.cache/cc-menubar/sessions.json`. If that file is more than 15 s old (the menu bar app isn't running), `serve.py` refreshes it with `cc-menubar.py --snapshot`. A session belongs to the repo whose name appears as a folder in its working directory, so paths on remote hosts match too.
+Session data comes from [switchboard-menubar](menubar/), which already polls every host over SSH. On each poll it writes `~/.cache/switchboard/menubar/sessions.json`. If that file is more than 15 s old (the menu bar app isn't running), `serve.py` refreshes it with `menubar/switchboard-menubar.py --snapshot`. A session belongs to the repo whose name appears as a folder in its working directory, so paths on remote hosts match too.
 
 ## Tasks tab
 
@@ -113,7 +113,7 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
   repos the last scan hasn't seen yet) are re-read each time the tab opens. They are only read, never written: their open and
   in-progress items, counts, and a flag on files with sections outside the format (read as `room todo` reads them: checkbox items at the start of a line). Click an item to unfold the lines under it (its Why/Next/Steps); the files are kept by sessions, not edited here. Waiting and Later items are listed after the open ones (⏸ with who it waits on, ◦ later) but not counted as open.
 - **A project can track its repo on another host** (click `@ host` next to its repo on its card; in `tasks.md`:
-  `## RSTN · repo: rstn_local · host: RTX`, host names from cc-menubar's config). Its repo's TODO files are then read
+  `## RSTN · repo: rstn_local · host: RTX`, host names from switchboard-menubar's config). Its repo's TODO files are then read
   from `~/workspace/<repo>` on that host over SSH (reused for 60 s;
   if the host is down the local copy is shown, flagged), and its reviews run `claude -p` there (`~/.local/bin/claude` first, where Claude Code's installer puts the current
   version; an old system-wide `claude` can map `sonnet` to a retired model).
@@ -134,7 +134,7 @@ Session data comes from [cc-menubar](../cc-menubar), which already polls every h
 
 `insights/insights.py` (the tab drives it; `python3 insights/insights.py` prints its commands).
 
-- **▶ Run analysis** reads your turns from `~/.claude/projects` on every host in cc-menubar's config
+- **▶ Run analysis** reads your turns from `~/.claude/projects` on every host in switchboard-menubar's config
   (`insights/extract.py` is sent over SSH and run there: nothing to install). It skips subagents, `claude -p`
   sessions (reviews, watchers, its own calls) and prompts from your automation, and masks keys and passwords before
   anything leaves a host. Sessions moved between hosts are counted once. Only new turns are classified
@@ -207,13 +207,13 @@ See [Room setup](room/README.md) for invitation, networking and service options.
 | `room thread [LINK]` | Recent messages, all or one link's |
 | `room status "now: …"` | One line on what this session is doing, shown in `who` |
 | `room link list \| create \| join \| leave` | Topic groups; `join NAME --repo --watch 'glob'` covers a whole repo and notifies the link when matching files change |
-| `room update` | Upgrade a PyPI install (pipx, uv tool or pip). Hosts in cc-menubar's config get `room` from `deploy.sh` instead |
+| `room update` | Upgrade a PyPI install (pipx, uv tool or pip). Hosts in switchboard-menubar's config get `room` from `deploy.sh` instead |
 | `room join <url> <token> --host NAME` | Set up a new machine: config, server check, hooks |
 | `room serve` | Run a room server (the first run makes a token); `--service` prints a launchd/systemd unit |
 
 | Task | How |
 |---|---|
-| Update all hosts | `room/deploy.sh [--restart]` (hosts from cc-menubar's config; server host `MS`) |
+| Update all hosts | `room/deploy.sh [--restart]` (hosts from switchboard-menubar's config; server host `MS`) |
 | Someone else joins (any host on the LAN) | `pipx install switchboard-room && room join http://<MS-IP>:8766 <token> --host <name>` (see `room/README.md`). The token is `"token"` in `~/.config/switchboard/room.json` |
 | Release to PyPI | Only for changes worth a release (small fixes ride along with the next one). Bump `__version__` in `room/room.py`, commit, `room/deploy.sh`, then `git push origin main && git tag v<version> && git push origin v<version>`; `.github/workflows/publish.yml` publishes with trusted publishing. Colleagues' first session after that is told to run `room update`; to push it now, `room send all "room <version> is out: run room update"` |
 | Server on MS | `room/room_server.py`; cron runs `ensure-server.sh` (from `room/`, deployed to `~/.local/share/switchboard/`) every 5 min and at boot. Data in `~/.local/share/switchboard/room.db` |

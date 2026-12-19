@@ -14,7 +14,7 @@ HOOK = Path(__file__).resolve().parents[1] / 'statusline.sh'
 class UsageTests(unittest.TestCase):
     def test_competing_sessions_and_reset(self):
         with tempfile.TemporaryDirectory() as home:
-            path = Path(home) / '.cache/cc-menubar/usage.json'
+            path = Path(home) / '.cache/switchboard/menubar/usage.json'
             now = int(time.time())
 
             def write(five, weekly):
@@ -46,7 +46,7 @@ class UsageTests(unittest.TestCase):
 
     def test_agy_partial_and_stale_updates(self):
         with tempfile.TemporaryDirectory() as home:
-            path = Path(home) / '.cache/cc-menubar/agy-usage.json'
+            path = Path(home) / '.cache/switchboard/menubar/agy-usage.json'
 
             def save(key, remaining, reset='2099-01-01T00:00:00.123Z'):
                 bucket = dict(remaining_fraction=remaining, reset_time=reset)

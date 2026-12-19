@@ -362,8 +362,8 @@
 <script src="tasks/tasks.js" onerror="window.TASKS = null"></script>
 <script>
 const G = window.GRAPH;
-// EMBED: inside cc-menubar's Sessions board, which feeds sessions + room state and handles saves/jumps
-const BRIDGE = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ccmenubar;
+// EMBED: inside switchboard-menubar's Sessions board, which feeds sessions + room state and handles saves/jumps
+const BRIDGE = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.switchboardMenubar;
 const EMBED = !!BRIDGE;
 const SERVED = location.protocol.startsWith('http') || EMBED;
 const LS_KEY = 'repo-arch:' + G.root;
@@ -531,7 +531,7 @@ function cardSVG(id, g, isRow) {
   return s + '</g>';
 }
 
-// ---------- live sessions (cc-menubar snapshot via serve.py) ----------
+// ---------- live sessions (switchboard-menubar snapshot via serve.py) ----------
 // an idle Claude Code session in tmux with mail waits for its next prompt to read it: "read now" types one for it
 // (tasks.py send read, which also checks the prompt is empty)
 const canRead = (s, room) => (SERVED || EMBED) && s.tool === 'cc' && s.pane && s.status === 'idle' && room && room.unread[s.sessionId] > 0;
@@ -545,7 +545,7 @@ function sessionDots(ss, xEnd, cy) {
 }
 async function pollSessions() {
   if (!SERVED) return renderSessions();
-  if (EMBED) return;   // cc-menubar pushes data through window.ccFeed
+  if (EMBED) return;   // switchboard-menubar pushes data through window.ccFeed
   try {
     const [snap, room] = await Promise.all([fetch('/api/sessions').then(r => r.json()), fetch('/api/room').then(r => r.json()).catch(() => null)]);
     applyLive(snap, room);
@@ -599,7 +599,7 @@ function renderSessions() {
   if (!SERVED) { grid.innerHTML = '<div class="empty">Live sessions need the local server: <code>python3 serve.py</code>, then open http://127.0.0.1:8767/</div>'; return; }
   const snap = live.snap;
   if (!snap) { grid.innerHTML = '<div class="empty">loading…</div>'; return; }
-  if (!snap.generated) { grid.innerHTML = `<div class="empty">No session snapshot yet. ${snap.collector ? 'Collecting…' : 'Install cc-menubar (or set "ccMenubar" in config.json).'}</div>`; return; }
+  if (!snap.generated) { grid.innerHTML = `<div class="empty">No session snapshot yet. ${snap.collector ? 'Collecting…' : 'Install switchboard-menubar (or set "menubar" in config.json).'}</div>`; return; }
   sessionsMeta();
   hostsEl.innerHTML = snap.hosts.map(h => h.error ? `<span class="err" title="${esc(h.error)}">${esc(h.name)} ⚠</span>` : `<span>${esc(h.name)} ✓</span>`).join('');
   const hosts = snap.hosts.map(h => h.name);
@@ -715,7 +715,7 @@ function reloadTasks(force) {
   sc.onerror = () => sc.remove();
   document.head.appendChild(sc);
 }
-window.tasksChanged = () => reloadTasks(true);   // cc-menubar calls this after running a tasks command
+window.tasksChanged = () => reloadTasks(true);   // switchboard-menubar calls this after running a tasks command
 // what a send was for, as the doing box names a failed one: the task's text, or the TODO item / board
 function sendWhat(args) {
   if (args[1] === 'item') return `${args[2]}/${args[3]}:${args[4]}`;
@@ -724,7 +724,7 @@ function sendWhat(args) {
   return t ? t.text : args[1];
 }
 // a command's result: a send says nothing when it works (a short note at the bottom: who got it, or where the new
-// session runs); a failed one stays in the doing box until dismissed. cc-menubar calls this too, and alerts if it can't.
+// session runs); a failed one stays in the doing box until dismissed. switchboard-menubar calls this too, and alerts if it can't.
 window.taskResult = ({ args, ok, out }) => {
   if (args[0] === 'send' && args[1] === 'read') toast((out || '').trim() || (ok ? 'done' : 'no answer'), ok ? 4000 : 8000);
   else if (args[0] === 'send') {
@@ -867,7 +867,7 @@ function taskRow(t, R, opts = {}) {
 }
 
 // "Send to…": the live sessions of the task's repo and the rest of its top-level repo (a task in repo/sub also goes
-// to a session at repo's root), joined with cc-menubar's status: idle ones first, the exact repo first among equals.
+// to a session at repo's root), joined with switchboard-menubar's status: idle ones first, the exact repo first among equals.
 // A session the room still calls live but a host the snapshot just scanned doesn't list has gone without an exit;
 // one the room calls quiet but the snapshot lists is still running.
 function sendTargets(t) {
@@ -968,7 +968,7 @@ function renderTasksInner() {
   document.getElementById('taskCount').textContent = openMine.length ? ' ' + openMine.length : '';
   const repoOpen = T.todos.reduce((a, f) => a + f.items.filter(i => i.state === 'open' || i.state === 'doing').length, 0);
   meta.innerHTML = `${openMine.length} of yours open${unclear ? ` · <span class="warn">${unclear} need an answer</span>` : ''}${pending ? ` · ${pending} being reviewed` : ''} · ${repoOpen} open in ${T.todos.length} repo TODO files`
-    + (SERVED ? '' : ' · <span class="warn">read-only: open via cc-menubar or serve.py to edit</span>');
+    + (SERVED ? '' : ' · <span class="warn">read-only: open via switchboard-menubar or serve.py to edit</span>');
   // one board: next up and counts, filters, a card per project (your tasks + its repo's TODO files), closed on the right
   const q = (tstate.q || '').toLowerCase(), pf = tstate.project;
   const all = T.tasks, active = all.filter(t => t.state === 'open' || t.state === 'doing');
@@ -1112,19 +1112,19 @@ addEventListener('resize', masonry);
 document.getElementById('tgrid').addEventListener('click', ev => {
   const a = ev.target.closest('[data-unfail],[data-newitem],[data-board],[data-delproj],[data-act],[data-more],[data-ri],[data-goto],[data-pf],[data-jump],[data-add],[data-link],[data-hostp]'); if (!a) return;
   if (a.dataset.hostp !== undefined) {
-    if (!SERVED) return alert('Choosing a host needs cc-menubar\'s board or serve.py.');
+    if (!SERVED) return alert('Choosing a host needs switchboard-menubar\'s board or serve.py.');
     tstate.hosting = a.dataset.hostp; renderTasks();
     const s = document.querySelector('#tgrid select.phost'); if (s) { s.focus(); try { s.showPicker?.(); } catch (e) { /* needs a real click */ } }
     return;
   }
   if (a.dataset.link !== undefined) {
-    if (!SERVED) return alert('Linking a repo needs cc-menubar\'s board or serve.py.');
+    if (!SERVED) return alert('Linking a repo needs switchboard-menubar\'s board or serve.py.');
     tstate.linking = a.dataset.link; renderTasks();
     const s = document.querySelector('#tgrid select.prepo'); if (s) { s.focus(); try { s.showPicker?.(); } catch (e) { /* needs a real click */ } }
     return;
   }
   if (a.dataset.add !== undefined) {
-    if (!SERVED) return alert('Adding needs cc-menubar\'s board or serve.py.');
+    if (!SERVED) return alert('Adding needs switchboard-menubar\'s board or serve.py.');
     const p = a.dataset.add, sec = a.dataset.sec, o = tstate.adding;
     tstate.adding = o && o.p === p && o.sec === sec ? null : { p, sec, v: '', focus: true };
     return renderTasks();
@@ -1305,7 +1305,7 @@ document.getElementById('tgrid').addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && ev.target.classList.contains('phost')) { tstate.hosting = ''; renderTasks(); }
   if (ev.key === 'Enter' && (ev.target.id === 'npp' || ev.target.id === 'npt') && !ev.isComposing) {   // two inputs: no implicit submit, so Enter is handled here
     ev.preventDefault();
-    if (!SERVED) return alert('Adding needs cc-menubar\'s board or serve.py.');
+    if (!SERVED) return alert('Adding needs switchboard-menubar\'s board or serve.py.');
     const p = tstate.np.p.trim(), text = tstate.np.t.trim();
     if (!p) return document.getElementById('npp').focus();
     if (!text) return document.getElementById('npt').focus();
@@ -1680,7 +1680,7 @@ async function moveSession(m) {
   }
   catch (e) { moveDone({ ok: false, error: String(e) }); }
 }
-// also called by cc-menubar with the script's result (it has already put the resume command on the clipboard)
+// also called by switchboard-menubar with the script's result (it has already put the resume command on the clipboard)
 window.moveDone = async r => {
   const m = live.move; live.move = null;
   if (!r.ok && r.forceable && m && !m.force) {
@@ -1701,7 +1701,7 @@ if (location.hash === '#tasks') setTab('tasks');
 if (location.hash === '#room') setTab('room');
 if (location.hash === '#insights') setTab('insights');
 renderTasks();
-// tasks.js changes only when something runs collect: your actions here (cc-menubar calls tasksChanged), switching to
+// tasks.js changes only when something runs collect: your actions here (switchboard-menubar calls tasksChanged), switching to
 // the tab, and background reviews. So 8 s while a review started here runs, 60 s otherwise. Nothing on the page needs
 // data while it's hidden: both polls pause then, and catch up as soon as it shows again.
 let tasksAt = 0;
@@ -1728,7 +1728,7 @@ const kb = n => (n / 1000).toFixed(1) + ' KB';
 const tgtName = t => t === 'global' ? 'global ~/.claude/CLAUDE.md' : t.startsWith('host:') ? t.slice(5) + ' only (CLAUDE.host.md)'
   : t.replace(/^repo:(.+)@(.+)$/, (_, r, h) => `${r}/CLAUDE.md @ ${h}`);
 
-// one way to call insights.py: serve.py over HTTP, or cc-menubar's bridge (it answers through window.insightsResult)
+// one way to call insights.py: serve.py over HTTP, or switchboard-menubar's bridge (it answers through window.insightsResult)
 const insPending = {}; let insSeq = 0;
 window.insightsResult = r => { const f = insPending[r.id]; if (f) { delete insPending[r.id]; f(r); } return true; };
 function insCall(args) {
@@ -1740,7 +1740,7 @@ function insCall(args) {
 async function loadInsights() {
   const body = document.getElementById('ibody');
   if (!SERVED) {
-    body.innerHTML = '<div class="empty">The Insights tab needs the local server (<code>python3 serve.py</code>, then http://127.0.0.1:8767/#insights) or the cc-menubar app.</div>';
+    body.innerHTML = '<div class="empty">The Insights tab needs the local server (<code>python3 serve.py</code>, then http://127.0.0.1:8767/#insights) or the switchboard-menubar app.</div>';
     return;
   }
   try { const r = await insCall(['state']); INS = r.ok ? r.out : { error: r.error || 'no state' }; } catch (e) { INS = { error: String(e) }; }

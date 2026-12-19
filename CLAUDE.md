@@ -2,7 +2,7 @@
 
 A map of the repos under `~/workspace` and the Claude Code sessions running in them (`scan.py`, `serve.py`,
 `index.html`), a task list (`tasks/`), `room/`: a mailbox that lets sessions on several hosts message each other,
-and `menubar/`: the cc-menubar tray app (macOS Swift, Linux AppIndicator/GTK3) that writes `~/.cache/cc-menubar/sessions.json`.
+and `menubar/`: the `switchboard-menubar` tray app (macOS Swift, Linux AppIndicator/GTK3) that writes `~/.cache/switchboard/menubar/sessions.json`.
 README.md describes all three; read its Room section before changing `room/`.
 
 ## Working here
@@ -20,13 +20,13 @@ README.md describes all three; read its Room section before changing `room/`.
   when you only need to see the output. Test starting sessions with the `SB_CLAUDE` (a fake claude) and `SB_TMUX`
   (e.g. `tmux -L sbtest`) overrides, never in the real `agent-rc` tmux session.
 - **Testing `insights/`:** point it at scratch state, never the real master copy or hosts: `SB_INSIGHTS_MASTER`,
-  `SB_INSIGHTS_DATA`, `SB_INSIGHTS_HOSTS` (a cc-menubar-style config listing only `Local`), `HOME` (where a Local push
+  `SB_INSIGHTS_DATA`, `SB_INSIGHTS_HOSTS` (a switchboard-menubar config listing only `Local`), `HOME` (where a Local push
   writes) and `SB_CLAUDE` (a fake claude). A real `run` costs money; `apply` and `sync push` write `~/.claude/CLAUDE.md`
   on real hosts. `insights/data/` quotes the owner's sessions: never commit it.
 
 ## room/
 
-- **Two install channels.** The hosts in cc-menubar's config (Local, RTX, MS) get `room.py` from `room/deploy.sh`,
+- **Two install channels.** The hosts in switchboard-menubar's config (Local, RTX, MS) get `room.py` from `room/deploy.sh`,
   which also reinstalls the hooks; MS also gets `room_server.py` (`deploy.sh --restart` restarts it). Everyone else
   installs the PyPI package `switchboard-room` (`room join` to set up, `room update` to upgrade). After changing
   `room.py`, run `room/deploy.sh` so the own hosts match.
@@ -61,6 +61,6 @@ README.md describes all three; read its Room section before changing `room/`.
 
 - Not part of the `switchboard-room` PyPI package (`.github/workflows/publish.yml` stays scoped to `room/`).
 - Linux runs under `/usr/bin/python3` (needs system `PyGObject` + `Gtk 3.0` + `AyatanaAppIndicator3`); macOS builds
-  `Sources/main.swift` into `CCMenubar.app`. Install with `menubar/build.sh --install`.
-- Config/cache paths stay `~/.config/cc-menubar/` and `~/.cache/cc-menubar/`.
+  `Sources/main.swift` into `SwitchboardMenubar.app`. Install with `menubar/build.sh --install`.
+- Config/cache paths: `~/.config/switchboard/menubar.json` and `~/.cache/switchboard/menubar/` (legacy `~/.config/cc-menubar/config.json` and `~/.cache/cc-menubar/` are still read as fallback).
 - Tests: `/usr/bin/python3 -m unittest discover -s menubar/tests -v`.

@@ -8,7 +8,7 @@
   tasks.py edit <id> key=value …            change text=, project=, pri=high|"", review=skip|"" or due=YYYY-MM-DD|""
                                             (q=<question> a=<answer>|"" answers a review question; no new review)
                                             (repo=<folder under ~/workspace>|"" relinks the task's whole project)
-                                            (host=<cc-menubar host, e.g. RTX>|"" tracks the project's repo on that host)
+                                            (host=<switchboard-menubar host, e.g. RTX>|"" tracks the project's repo on that host)
                                             (sid=<session id>|"" links the session already working on it: an open
                                             task becomes doing; a pasted `claude --resume <id>` in the text does
                                             the same on the next collect)
@@ -28,7 +28,7 @@
 Reviews run `claude -p` locally in the task's repo, with read-only tools (Read, Grep, Glob) and the room hooks
 off. Results are kept in reviews.json, not in tasks.md. Python 3.9+, stdlib only.
 
-A project can track its repo on another host (`## RSTN · repo: rstn_local · host: RTX`, hosts from cc-menubar's config):
+A project can track its repo on another host (`## RSTN · repo: rstn_local · host: RTX`, hosts from switchboard-menubar's config):
 its TODO files are then read from ~/workspace/<repo> on that host over SSH, and its reviews run `claude -p` there.
 """
 import csv, hashlib, json, os, re, shlex, subprocess, sys, time, uuid
@@ -39,8 +39,12 @@ HERE = Path(__file__).resolve().parent
 ROOT_DIR = HERE.parent
 TASKS_MD, REVIEWS, OUT_JS = HERE / "tasks.md", HERE / "reviews.json", HERE / "tasks.js"
 WORKSPACE = Path(os.path.expanduser("~/workspace"))
-HOSTS_CONFIG = Path(os.path.expanduser("~/.config/cc-menubar/config.json"))
-SNAPSHOT = Path(os.path.expanduser("~/.cache/cc-menubar/sessions.json"))   # cc-menubar's sessions, every ~5 s
+HOSTS_CONFIG = Path(os.path.expanduser("~/.config/switchboard/menubar.json"))
+if not HOSTS_CONFIG.exists() and Path(os.path.expanduser("~/.config/cc-menubar/config.json")).exists():
+    HOSTS_CONFIG = Path(os.path.expanduser("~/.config/cc-menubar/config.json"))
+SNAPSHOT = Path(os.path.expanduser("~/.cache/switchboard/menubar/sessions.json"))   # switchboard-menubar's sessions, every ~5 s
+if not SNAPSHOT.exists() and Path(os.path.expanduser("~/.cache/cc-menubar/sessions.json")).exists():
+    SNAPSHOT = Path(os.path.expanduser("~/.cache/cc-menubar/sessions.json"))
 REMOTE_CACHE = Path(os.path.expanduser("~/.cache/switchboard/todos"))   # per host: last TODO read, repo list
 REMOTE_TTL = 60   # seconds a host's TODO files are reused before collect asks it again
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
@@ -154,7 +158,7 @@ def host_for(project, tasks):
 
 
 def hosts():
-    """{name: ssh target or None} from cc-menubar's config; the local machine is None."""
+    """{name: ssh target or None} from switchboard-menubar's config; the local machine is None."""
     try:
         return {h["name"]: h.get("ssh") for h in json.loads(HOSTS_CONFIG.read_text()).get("hosts", []) if h.get("name")}
     except (OSError, ValueError):
@@ -682,10 +686,10 @@ def send_read(sid):
     try:
         snap = json.loads(SNAPSHOT.read_text())
     except (OSError, ValueError):
-        raise SystemExit("no session snapshot from cc-menubar")
+        raise SystemExit("no session snapshot from switchboard-menubar")
     s = next((x for x in snap.get("sessions", []) if x.get("sessionId") == sid), None)
     if not s or time.time() - float(snap.get("generated") or 0) > 120:
-        raise SystemExit("that session isn't in a fresh cc-menubar snapshot; reload Sessions")
+        raise SystemExit("that session isn't in a fresh switchboard-menubar snapshot; reload Sessions")
     who = f"{s['name']}@{s['host']}"
     if s.get("tool") != "cc" or not s.get("pane"):
         raise SystemExit(f"{who} isn't a Claude Code session in tmux: open it and send any prompt")

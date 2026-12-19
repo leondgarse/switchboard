@@ -17,7 +17,7 @@ global CLAUDE.md the same on all of them.
 The master copy is a private git repo, ~/.config/switchboard/claude-global (SB_INSIGHTS_MASTER overrides):
 CLAUDE.md is shared by every host, hosts/<NAME>.md is pushed as that host's ~/.claude/CLAUDE.host.md and imported
 from the shared file. Transcript extracts and labels stay in insights/data/ (gitignored: the repo is public).
-Hosts come from cc-menubar's config, as in the Tasks tab. Python 3.9+, stdlib only.
+Hosts come from switchboard-menubar's config, as in the Tasks tab. Python 3.9+, stdlib only.
 """
 import difflib, hashlib, json, os, re, shlex, subprocess, sys, threading, time
 from collections import Counter, defaultdict
@@ -27,7 +27,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("SB_INSIGHTS_DATA", HERE / "data"))
 MASTER = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_MASTER", "~/.config/switchboard/claude-global")))
-HOSTS_CONFIG = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_HOSTS", "~/.config/cc-menubar/config.json")))
+_default_hosts = Path(os.path.expanduser("~/.config/switchboard/menubar.json"))
+if not _default_hosts.exists() and Path(os.path.expanduser("~/.config/cc-menubar/config.json")).exists():
+    _default_hosts = Path(os.path.expanduser("~/.config/cc-menubar/config.json"))
+HOSTS_CONFIG = Path(os.path.expanduser(os.environ.get("SB_INSIGHTS_HOSTS", str(_default_hosts))))
 WORKDIR = Path(os.path.expanduser("~/.cache/switchboard/insights"))   # claude -p runs here: no repo CLAUDE.md
 CLAUDE = os.environ.get("SB_CLAUDE") or next((c for c in (os.path.expanduser("~/.local/bin/claude"), "/opt/homebrew/bin/claude",
                                                          "/usr/local/bin/claude") if os.path.exists(c)), "claude")   # apps get a short PATH
@@ -84,7 +87,7 @@ def local_host():
 def on_host(host, py, stdin="", timeout=120):
     """Run a Python snippet on a host (python3 there, stdin passed through); returns stdout."""
     if host not in hosts():
-        raise OSError(f"{host}: not in cc-menubar's host list")
+        raise OSError(f"{host}: not in switchboard-menubar's host list")
     target = hosts()[host]
     if target:
         cmd = ["/usr/bin/ssh"] + SSH_OPTS + [target, "python3 -c " + shlex.quote(py)]

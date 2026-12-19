@@ -1,8 +1,8 @@
 #!/bin/sh
-# Claude Code and Antigravity (agy) status line hook for cc-menubar.
+# Claude Code and Antigravity (agy) status line hook for switchboard-menubar.
 # Claude Code pipes session JSON (with rate_limits) or AGY pipes session JSON (with quota).
 # We save it for the menu bar app and print a short status line.
-dir="$HOME/.cache/cc-menubar"
+dir="$HOME/.cache/switchboard/menubar"
 mkdir -p "$dir"
 json=$(cat)
 # Concurrent sessions may redraw stale or partial data. Merge under a lock
