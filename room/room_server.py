@@ -43,6 +43,8 @@ class Room:
         self.db.executescript(SCHEMA)
         if "version" not in {r["name"] for r in self.q("PRAGMA table_info(sessions)")}:   # added in 0.1.4
             self.db.execute("ALTER TABLE sessions ADD COLUMN version TEXT DEFAULT ''")
+        if "next" not in {r["name"] for r in self.q("PRAGMA table_info(sessions)")}:   # the fork that carries on for it
+            self.db.execute("ALTER TABLE sessions ADD COLUMN next TEXT DEFAULT ''")
         self.lock = threading.Lock()
         self.cond = threading.Condition(self.lock)   # wakes /wait long-polls when a message arrives
         self.polls = {}   # in memory: id(handler) -> (session, "listen" | "wait #N"), while a long-poll is open
@@ -65,6 +67,7 @@ class Room:
                              now if ended else None, sid))
         if not ended:
             self.claim(sid)
+            self.inherit(sid)
 
     def claim(self, sid):
         """Hand a session the link messages held for its repo while no session of it was live (first one wins)."""
@@ -83,6 +86,54 @@ class Room:
             s["links"] = [m["link"] for m in self.q(
                 "SELECT link FROM members WHERE member=? OR member=?", "s:" + s["id"], "r:" + (s["repo"] or "-"))]
         return out
+
+    # ---- forks ----------------------------------------------------------------------------------------
+    # A forked session has a new id, but it carries on the old one's conversation: it joins the old one's links and gets
+    # its mail (sessions.next), until the old session is used again or the fork exits.
+    def fork(self, parent, sid):
+        if parent == sid or not self.q("SELECT 1 FROM sessions WHERE id=?", parent):
+            return
+        self.db.execute("INSERT OR IGNORE INTO members (link, member, watch, joined) "
+                        "SELECT link, ?, watch, ? FROM members WHERE member=?", ("s:" + sid, time.time(), "s:" + parent))
+        self.db.execute("UPDATE sessions SET next=? WHERE id=?", (sid, parent))
+        self.inherit(sid)
+
+    def used(self, sid):
+        """The session itself did something (not just a listener left running): its mail is its own again."""
+        self.db.execute("UPDATE sessions SET next='' WHERE id=? AND next<>''", (sid,))
+
+    def heir(self, sid, kind, reply_to=None):
+        """Who gets a message for sid now: itself while an open listen or wait of its own would print it, else its fork."""
+        been = {sid}
+        while not {"listen --all", f"wait #{reply_to}", "listen" if kind in ("ask", "reply") else None} & {
+                what for s, what in self.polls.values() if s == sid}:
+            r = self.q("SELECT n.id FROM sessions s JOIN sessions n ON n.id=s.next WHERE s.id=? AND n.ended IS NULL", sid)
+            if not r or r[0]["id"] in been:
+                break
+            sid = r[0]["id"]
+            been.add(sid)
+        return sid
+
+    def forked_from(self, sid):
+        """The sessions sid carries on for, nearest first."""
+        out, todo = [], [sid]
+        while todo:
+            for r in self.q("SELECT id FROM sessions WHERE next=?", todo.pop()):
+                if r["id"] != sid and r["id"] not in out:
+                    out.append(r["id"])
+                    todo.append(r["id"])
+        return out
+
+    def inherit(self, sid):
+        """Move the unread mail of the sessions sid carries on for to sid."""
+        for old in self.forked_from(sid):
+            for m in self.q("SELECT m.id, m.sender, m.kind, m.reply_to FROM deliveries d JOIN messages m ON m.id=d.msg "
+                            "WHERE d.session=? AND d.read IS NULL", old):
+                if self.heir(old, m["kind"], m["reply_to"]) != sid:
+                    continue
+                if m["sender"] != sid:   # never its own message back
+                    self.db.execute("INSERT OR IGNORE INTO deliveries (msg, session) VALUES (?,?)", (m["id"], sid))
+                self.db.execute("DELETE FROM deliveries WHERE msg=? AND session=?", (m["id"], old))
 
     def resolve_session(self, who):
         """Session id, unique id prefix, session name, or name@host as `room who` prints it (most recently seen wins)."""
@@ -145,6 +196,7 @@ class Room:
             if not sid:
                 raise ValueError(f"no single session matches {to!r} (room who)")
             rcpt = {sid}
+        rcpt = {self.heir(r, kind, reply_to) for r in rcpt}
         rcpt.discard(sender)
         if not rcpt and not held:
             raise ValueError(f"nobody to deliver to for {to!r}")
@@ -185,7 +237,7 @@ class Room:
                                     rows)
         return rows
 
-    def inbox(self, sid, mark=True, kinds=None, ids=None):
+    def inbox(self, sid, mark=True, kinds=None, ids=None, limit=None):
         rows = self.q("""SELECT m.*, s.name AS sender_name, s.host AS sender_host FROM deliveries d
                          JOIN messages m ON m.id=d.msg LEFT JOIN sessions s ON s.id=m.sender
                          WHERE d.session=? AND d.read IS NULL ORDER BY m.id""", sid)
@@ -193,6 +245,7 @@ class Room:
             rows = [r for r in rows if r["kind"] in kinds]
         if ids is not None:   # only these messages (the board marks one conversation read)
             rows = [r for r in rows if r["id"] in ids]
+        rows = rows[:limit]
         if mark and rows:
             self.db.executemany("UPDATE deliveries SET read=? WHERE msg=? AND session=?",
                                 [(time.time(), r["id"], sid) for r in rows])
@@ -201,6 +254,11 @@ class Room:
     def unread(self):
         return {r["session"]: r["n"] for r in self.q(
             "SELECT session, COUNT(*) AS n FROM deliveries WHERE read IS NULL GROUP BY session")}
+
+    def waiting(self, sid):
+        """Unread for over 2 minutes: a working session's hooks deliver sooner than that."""
+        return self.q("SELECT COUNT(*) AS n FROM deliveries d JOIN messages m ON m.id=d.msg "
+                      "WHERE d.session=? AND d.read IS NULL AND m.ts<?", sid, time.time() - 120)[0]["n"]
 
     def pending(self):
         """Unread message ids per session, oldest first (the page shows who they are from)."""
@@ -237,7 +295,8 @@ class Room:
                     ) AS position
                 FROM targets
             )
-            SELECT m.*, s.name AS sender_name, s.host AS sender_host, r.recipient_id
+            SELECT m.*, s.name AS sender_name, s.host AS sender_host, r.recipient_id,
+                (SELECT COUNT(*) FROM deliveries WHERE msg = m.id) AS recipients
             FROM ranked r JOIN messages m ON m.id = r.id
             LEFT JOIN sessions s ON s.id = m.sender
             WHERE r.position <= ? ORDER BY m.id DESC
@@ -344,10 +403,13 @@ class Handler(BaseHTTPRequestHandler):
                                             "pending": R.pending(), "messages": R.conversation_messages()})
                 if u.path == "/inbox":
                     kinds = qs["kinds"].split(",") if qs.get("kinds") else None
+                    mark = qs.get("mark", "1") == "1"
                     if qs.get("session"):
+                        if mark:   # a peek may be someone else's
+                            R.used(qs["session"])
                         R.seen(qs["session"])
                     ids = {int(x) for x in qs["ids"].split(",") if x.isdigit()} if "ids" in qs else None
-                    return self.reply(200, R.inbox(qs["session"], qs.get("mark", "1") == "1", kinds, ids))
+                    return self.reply(200, R.inbox(qs["session"], mark, kinds, ids, int(qs["limit"]) if "limit" in qs else None))
                 if u.path == "/listen":   # long-poll for any new message (of some kinds) for a session
                     sid = qs["session"]
                     kinds = qs["kinds"].split(",") if qs.get("kinds") else None
@@ -381,14 +443,19 @@ class Handler(BaseHTTPRequestHandler):
             with R.lock:
                 p = self.path
                 if p == "/seen":
+                    if not b.get("ended"):
+                        R.used(b["session"])
                     R.seen(b["session"], b.get("host"), b.get("name"), b.get("cwd"), b.get("repo"), bool(b.get("ended")))
+                    if b.get("parent"):   # this session is a fork of that one
+                        R.fork(b["parent"], b["session"])
                     if b.get("version"):   # the client's room version (0.1.4+); older clients leave it empty
                         R.db.execute("UPDATE sessions SET version=? WHERE id=?", (str(b["version"])[:20], b["session"]))
                     if "status" in b:
                         R.db.execute("UPDATE sessions SET status=? WHERE id=?", (str(b["status"])[:200], b["session"]))
                     return self.reply(200, {"unread": R.unread().get(b["session"], 0)})
                 if p == "/send":
-                    return self.reply(200, R.send(b["session"], b["to"], b["body"], b.get("kind", "notify"), b.get("reply_to")))
+                    r = R.send(b["session"], b["to"], b["body"], b.get("kind", "notify"), b.get("reply_to"))
+                    return self.reply(200, dict(r, waiting=R.waiting(b["session"])))
                 if p == "/ack":
                     return self.reply(200, {"marked": R.ack(b["session"], b["ids"])})
                 if p == "/reconcile":
@@ -415,7 +482,9 @@ class Handler(BaseHTTPRequestHandler):
                         R.db.execute("INSERT OR REPLACE INTO members VALUES (?,?,?,?)",
                                      (name, member, json.dumps(b.get("watch") or []), time.time()))
                     elif op == "leave":
-                        R.db.execute("DELETE FROM members WHERE link=? AND member=?", (name, member))
+                        olds = R.forked_from(member[2:]) if member.startswith("s:") else []   # or their mail still comes
+                        R.db.executemany("DELETE FROM members WHERE link=? AND member=?",
+                                         [(name, m) for m in [member] + ["s:" + o for o in olds]])
                     elif op == "delete":
                         R.db.execute("DELETE FROM members WHERE link=?", (name,))
                         R.db.execute("DELETE FROM links WHERE name=?", (name,))

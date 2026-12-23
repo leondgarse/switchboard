@@ -155,14 +155,26 @@ function roomConvs(room) {
   // unread: still waiting for a recipient that can read it (you, or a session that isn't away). Mail left for an away
   // session waits until it is back (same id; its hooks deliver it): marked with the reason, not counted
   const away = new Map(room.sessions.map(s => [s.id, awayWhy(s)]).filter(([, why]) => why));
-  const unread = new Set(Object.entries(room.pending || {}).filter(([k]) => !away.has(k)).flatMap(([, v]) => v));
+  const left = new Map();   // message id -> the recipients that haven't read it
+  for (const [k, v] of Object.entries(room.pending || {})) for (const i of v) left.set(i, [...(left.get(i) || []), k]);
+  // a message to several sessions counts as unread only while none of them has read it (you always count); its footer
+  // says who hasn't. Servers before 0.2.4 don't send the number of recipients
+  const got = new Map(room.messages.map(m => [m.id, (m.recipients || 0) - (left.get(m.id) || []).length]));
+  const unread = new Set([...left].filter(([i, ks]) => ks.some(k => k.startsWith('human:') || !away.has(k) && !(got.get(i) > 0))).map(([i]) => i));
   const waits = new Map(Object.entries(room.pending || {}).filter(([k]) => away.has(k)).flatMap(([k, v]) => v.map(i => [i, away.get(k)])));
   return [...convs.values()].map(c => {
     c.msgs.sort((a, b) => a.ts - b.ts);
     c.last = c.msgs[c.msgs.length - 1]; c.unread = c.msgs.filter(m => unread.has(m.id)).length;
-    c.right = c.right || 'you'; c.pk = pk; c.unreadIds = unread; c.waits = waits;
+    c.right = c.right || 'you'; c.pk = pk; c.unreadIds = unread; c.waits = waits; c.left = left; c.got = got;
     return c;
   }).sort((a, b) => (b.last ? b.last.ts : 0) - (a.last ? a.last.ts : 0));
+}
+// the receipt of a message to several sessions: "read by 2 of 3 · waiting for x@host"
+function readBy(room, c, m) {
+  const ks = c.left.get(m.id) || [], name = k => k.startsWith('r:') ? 'repo ' + k.slice(2) : roomWho(room, k);
+  const why = k => { const x = room.sessions.find(s => s.id === k); return x && awayWhy(x); };
+  return `<span${c.unreadIds.has(m.id) ? ' style="color:#c9a7ff"' : ''} title="${esc(ks.map(k => name(k) + (why(k) ? ': ' + why(k) : ': not read yet')).join('\n') || 'everyone has read it')}">`
+    + `read by ${c.got.get(m.id)} of ${m.recipients}${ks.length ? ' · waiting for ' + esc(ks.slice(0, 2).map(name).join(', ')) + (ks.length > 2 ? ` +${ks.length - 2}` : '') : ''}</span>`;
 }
 function threadHtml(room, c) {
   const byId = Object.fromEntries(room.messages.map(m => [m.id, m]));
@@ -181,7 +193,7 @@ function threadHtml(room, c) {
       + esc(m.body) + '</div>'
       + `<div class="ft"><span class="kt ${esc(m.kind)}">${esc(m.kind)}</span>${m.kind === 'ask' && !answered.has(m.id) ? '<span class="kt open" title="no reply yet">awaiting reply</span>' : ''}`
       + `<span title="${esc(new Date(m.ts * 1000).toLocaleString() + ' · ' + sinceTxt(m.ts) + ' ago')}">#${Number(m.id)} · ${clock(m.ts)}</span>`
-      + (c.unreadIds.has(m.id) ? '<span style="color:#c9a7ff">unread</span>'
+      + (m.recipients > 1 ? readBy(room, c, m) : c.unreadIds.has(m.id) ? '<span style="color:#c9a7ff">unread</span>'
         : c.waits.has(m.id) ? `<span title="not marked read; it is delivered when the session is resumed or active again (claude --resume keeps the id)">waits: ${esc(c.waits.get(m.id))}</span>` : '') + '</div></div></div>';
     prev = m;
   }

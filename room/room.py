@@ -6,7 +6,7 @@ there is something to deliver, and never fail the session.
 Config: ~/.config/switchboard/room.json {"url": "http://<server>:8766", "token": "...", "host": "<label>"}
 (`room join <url> <token> [--host NAME]` writes it and installs the hooks). Python 3.9+, stdlib only.
 """
-__version__ = "0.2.3"
+__version__ = "0.2.4"
 
 import glob, json, os, re, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -16,6 +16,7 @@ CACHE = Path.home() / ".cache" / "switchboard"
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 AGY_EDIT_TOOLS = {"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"}
 INBOX_EVERY = 15          # seconds between inbox checks from PostToolUse
+INBOX_PAGE = 20      # messages `room inbox` prints (and marks read) at a time
 PKG = "switchboard-room"
 CHECK_EVERY = 12 * 3600   # seconds between PyPI checks for a newer room
 
@@ -337,6 +338,44 @@ def _poll_inbox(sid, force=False):
     return ""
 
 
+def fork_parent(path, sid):
+    """The session a forked transcript was copied from: copied replies keep the id of the session that asked for them.
+    None if that can't be told, or not yet (Claude Code may write the file only when the first turn ends)."""
+    parent = None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"requestSessionId"' in line or '"session_id"' in line:
+                    try:
+                        r = json.loads(line)
+                    except ValueError:
+                        continue
+                    old = r.get("requestSessionId") or r.get("session_id")
+                    if isinstance(old, str) and old != sid:
+                        parent = old
+    except (OSError, TypeError):
+        pass
+    return parent
+
+
+def _take_over(event, data, sid, cwd):
+    """A forked session joins the old one's links and gets its mail. Tried at each event until the parent is known."""
+    mark = CACHE / f"fork-{sid}"
+    if event == "SessionStart":
+        # a scripted `claude -p --fork-session` ends right away: the mail stays with the session it was forked from
+        if data.get("source") != "fork" or os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
+            return
+        CACHE.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+    elif not mark.exists():
+        return
+    parent = fork_parent(data.get("transcript_path"), sid)
+    if parent:
+        register(sid, session_name(sid), cwd, parent=parent)
+    if parent or event == "Stop":
+        mark.unlink(missing_ok=True)
+
+
 def hook(event, client="claude"):
     try:
         data = json.loads(sys.stdin.read() or "{}")
@@ -362,6 +401,8 @@ def hook(event, client="claude"):
             if event != "SessionStart":
                 CACHE.mkdir(parents=True, exist_ok=True)
                 mark.touch()
+        if client == "claude":
+            _take_over(event, data, sid, cwd)
         if event == "SessionStart":
             repo = repo_id(git_top(cwd))
             links = [l for l in api("GET", "/links") if any(m["member"] in ("s:" + sid, "r:" + repo) for m in l["members"])]
@@ -472,7 +513,7 @@ def cmd_who(a):
             print(f"  {(s['name'] or short) + '@' + s['host']:<34} {short:<8}  {s['repo'] or '-':<28} "
                   f"{s.get('version') or '?':<6} {s['state']:<6} {ago(s['last_seen']):>4}{'  ✉' + str(u) if u else ''}"
                   f"{'  (' + ', '.join(s['polling']) + ')' if s.get('polling') else ''}"
-                  f"{'  [' + ', '.join(s['links']) + ']' if s['links'] else ''}{'  — ' + s['status'] if s['status'] else ''}")
+                  f"{'  [' + ', '.join(s['links']) + ']' if s['links'] else ''}{'  → ' + s['next'][:8] if s.get('next') else ''}{'  — ' + s['status'] if s['status'] else ''}")
     if not rows:
         print("(no sessions yet)")
 
@@ -498,6 +539,8 @@ def cmd_send(a):
     print(f"sent #{r['id']} to {len(r['recipients'])} session(s)")
     if r.get("held"):   # older servers send no "held"
         print(f"held for {', '.join(r['held'])}: no live session there; the next one to start gets it.")
+    if r.get("waiting"):   # its hooks aren't delivering (not installed, not trusted, or failing)
+        print(f"{r['waiting']} unread message(s) are waiting for you: run `{ROOM} inbox`.")
     if codex:
         if not re_:
             print(f"if you need the answer now: run `{ROOM} wait {r['id']}` and read its output.")
@@ -526,7 +569,10 @@ def cmd_inbox(a):
         print(f"unread for {s['name'] or s['id'][:8]}@{s['host']} (peek, still unread for it):")
         return print(fmt_messages(api("GET", f"/inbox?session={s['id']}&mark=0"), s["id"], header=False) or "none")
     sid, _, _ = me()
-    print(fmt_messages(api("GET", f"/inbox?session={sid}&mark={'0' if a.peek else '1'}"), sid) or "no unread messages")
+    msgs = api("GET", f"/inbox?session={sid}" + ("&mark=0" if a.peek else f"&mark=1&limit={INBOX_PAGE}"))
+    print(fmt_messages(msgs, sid) or "no unread messages")
+    if not a.peek and len(msgs) == INBOX_PAGE:
+        print(f"there may be more: run `{ROOM} inbox` again.")
 
 
 def cmd_ack(a):
@@ -808,7 +854,7 @@ def named_server(a, create):
         if db.exists():
             raise RuntimeError(f"{db} already exists. Choose another name.")
         addr = "127.0.0.1" if a.bind == "0.0.0.0" else a.bind
-        entry = dict(url=f"http://{addr}:{port}", token=secrets.token_urlsafe(24), db=str(db), port=port, bind=a.bind)
+        entry = dict(url=f"http://{addr}:{port}", token="r" + secrets.token_urlsafe(24), db=str(db), port=port, bind=a.bind)
     else:
         entry = servers.get(name)
         if not entry or "db" not in entry:
@@ -902,7 +948,7 @@ def cmd_serve(a):
         raise RuntimeError("This client is connected to another server. Use room create NAME for a fresh token.")
     if not os.environ.get("ROOM_TOKEN") and not c.get("token"):
         # first run: this machine becomes the server and also a member of its own room
-        c.update(token=secrets.token_urlsafe(24), url=f"http://127.0.0.1:{port}",
+        c.update(token="r" + secrets.token_urlsafe(24), url=f"http://127.0.0.1:{port}",
                  host=c.get("host") or socket.gethostname().split(".")[0])
         CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(CFG_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

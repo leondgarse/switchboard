@@ -55,5 +55,22 @@ class HookCommand(unittest.TestCase):
                              dict(Stop=2, SessionStart=1, UserPromptSubmit=1, PostToolUse=1, SessionEnd=1))
 
 
+class ForkParentTest(unittest.TestCase):
+    def parent(self, *rows):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "t.jsonl"
+            path.write_text("".join((r if isinstance(r, str) else json.dumps(r)) + "\n" for r in rows))
+            return room.fork_parent(str(path), "me")
+
+    def test_nearest_parent(self):
+        self.assertEqual(self.parent({"requestSessionId": "grandparent"}, {"session_id": "parent"},
+                                     {"requestSessionId": "me"}, "not json \"session_id\""), "parent")
+
+    def test_unknown(self):
+        self.assertIsNone(self.parent({"message": {"session_id": "quoted in a tool result"}}, {"requestSessionId": "me"}))
+        self.assertIsNone(room.fork_parent("/nonexistent.jsonl", "me"))
+        self.assertIsNone(room.fork_parent(None, "me"))
+
+
 if __name__ == "__main__":
     unittest.main()

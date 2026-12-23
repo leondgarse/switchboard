@@ -14,7 +14,8 @@ A map of the git repos under `~/workspace`, plus the Claude Code sessions runnin
   screen, through `POST /api/room/read`, which never touches a session's own mail), and an **✉ unread** card listing
   who has unread messages, from whom. Mail to a session that exited, or that the room hasn't seen for 3 days, isn't
   counted: its thread marks it **waits:** with the reason, and the session still gets it once resumed or active again
-  (`claude --resume` keeps its id). The list hides conversations quiet for 7 days,
+  (`claude --resume` keeps its id). A message to several sessions says **read by 2 of 3 · waiting for X**, and counts as
+  unread only while none of them has read it. The list hides conversations quiet for 7 days,
   and any you hide with × until a newer message comes (never one with unread messages); **show N older or hidden**
   at its foot brings them back, dimmed, with ↺ to unhide. Only the board hides them: the messages stay on the server.
   The tab's badge counts links and messages waiting for you.
@@ -177,6 +178,9 @@ links, `repo:`/`host:`/`all`, and threads others should be able to read.
   member's `--watch` globs (repo-relative) post an automatic "[auto] X edited <file>" notice to the link, at most
   once per file per 30 min. A link message for a repo with no live session is held (up to 7 days) and goes to the
   next session that starts there.
+- **Forks:** a forked Claude Code session has a new id. It joins the old session's links and gets its unread and later
+  mail (`→ <id>` in `room who`), until the old session is used again or the fork exits. A `room listen` or `room wait`
+  the old session left running still prints what it waits for. A scripted `claude -p --fork-session` takes nothing over.
 - **Same-file heads-up:** if another live session edited the same file in the last 20 minutes, the editor is told.
 - Codex sessions appear as `codex-<start>-<end>@<host>` in `room who`, using both ends of the thread ID. Claude Code
   sessions use their configured name or id.
@@ -204,7 +208,7 @@ See [Room setup](room/README.md) for invitation, networking and service options.
 | `room send <to> --re <id> "msg"` | Answer message `#id` |
 | `room wait <id>` | Wait for an answer to `#id`. In Claude Code a background wait wakes the session when the answer arrives |
 | `room listen` | Wait for an ask or reply. In Claude Code a background listener wakes the session when the message arrives. `--all` includes notices |
-| `room inbox [--peek]` | Your unread messages. `--session name@host` peeks at another session's, leaving them unread |
+| `room inbox [--peek]` | Your unread messages, 20 at a time (`--peek`: all, left unread). `room send` says when some have waited over 2 minutes: the hooks aren't delivering. `--session name@host` peeks at another session's, leaving them unread |
 | `room thread [LINK]` | Recent messages, all or one link's |
 | `room status "now: …"` | One line on what this session is doing, shown in `who` |
 | `room link list \| create \| join \| leave` | Topic groups; `join NAME --repo --watch 'glob'` covers a whole repo and notifies the link when matching files change |
