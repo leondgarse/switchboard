@@ -1,15 +1,15 @@
 {
  "case-demos": [
-  0,
-  356.1
+  -400,
+  353
  ],
  "work_buddy": [
   412,
-  641.0
+  676
  ],
  "rstn_local": [
-  1236,
-  77.0
+  1856,
+  83
  ],
  "pace-connector": [
   824,
@@ -20,40 +20,28 @@
   443.0
  ],
  "qwen_asr_web": [
-  412,
-  535.0
- ],
- "ocr-bench": [
-  412,
-  205.0
+  -64,
+  722
  ],
  "keystone-ai-system": [
-  824,
-  61.0
+  945,
+  45
  ],
  "detection_annotation": [
-  412,
-  443.0
+  296,
+  454
  ],
  "DocAtlas-Harness-qwen": [
-  412,
-  45.0
- ],
- "Cocoa_Shared": [
-  1648,
-  0.0
- ],
- "cc-menubar": [
-  0,
-  809.0
+  139,
+  47
  ],
  "switchboard": [
-  412,
-  809.0
+  545,
+  798
  ],
  "digital_twin_cat": [
-  0,
-  1017.0
+  228,
+  252
  ],
  "hermes-agent": [
   272,
@@ -80,15 +68,6 @@
   1105.0
  ],
  "_routes": {
-  "DocAtlas-Harness-qwen>Cocoa_Shared": [
-   45.0,
-   45.0
-  ],
-  "case-demos>Cocoa_Shared": [
-   29.0,
-   29.0,
-   29.0
-  ],
   "case-demos>keystone-ai-system": [
    189.0
   ],
@@ -98,9 +77,6 @@
   "case-demos>rstn_local": [
    625.0,
    517.0
-  ],
-  "keystone-ai-system>Cocoa_Shared": [
-   61.0
   ]
  },
  "_kids": {
@@ -116,5 +92,29 @@
  "temp": [
   272,
   1105.0
+ ],
+ "ai-boot-animations": [
+  544,
+  1105.0
+ ],
+ "digital_avatar": [
+  816,
+  1105.0
+ ],
+ "human_agent": [
+  1088,
+  1105.0
+ ],
+ "keras_cv_attention_models": [
+  0,
+  1193.0
+ ],
+ "open-notebook": [
+  496,
+  -7
+ ],
+ "panasonic_pilot": [
+  516,
+  373
  ]
 }
