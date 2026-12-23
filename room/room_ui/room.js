@@ -35,6 +35,11 @@ function unreadMsgs(room, s) {
     || (m.link && room.links.some(l => l.name === m.link && l.sessions.includes(s.sessionId))));
   return room.messages.filter(mine).slice(0, n).reverse();
 }
+// why a session can't read its mail now: it exited, or the room hasn't seen it for days (a client that stopped without
+// reporting an exit stays "quiet" forever, and its links keep sending to it). '' when it can. You are never away
+const AWAY_DAYS = 3;
+const awayWhy = s => s.id.startsWith('human:') ? '' : s.state === 'exited' ? 'recipient exited'
+  : s.last_seen < Date.now() / 1000 - AWAY_DAYS * 86400 ? `recipient not seen for ${AWAY_DAYS}+ days` : '';
 const msgLine = (room, m) => `#${m.id} ${m.kind} ${roomWho(room, m.sender, m)} → ${m.link ? 'link:' + m.link : roomWho(room, m.to_spec)}: ${m.body}`;
 
 // the room as a chat: conversations (each link, each pair talking directly, each repo:/host:/all broadcast) on the
@@ -147,15 +152,15 @@ function roomConvs(room) {
       add('dm:' + ab.join(' '), () => ({ kind: 'dm', name: ab.map(pname).join(' ⇄ '), sub: 'direct messages', right: ab[0], who: ab }), m);
     }
   }
-  // unread: still waiting for a recipient that can read it (you, or a session that hasn't exited). Mail left for an
-  // exited session waits until it is resumed (same id; its SessionStart hook delivers it): marked so, not counted
-  const exited = new Set(room.sessions.filter(s => s.state === 'exited').map(s => s.id));
-  const unread = new Set(Object.entries(room.pending || {}).filter(([k]) => !exited.has(k)).flatMap(([, v]) => v));
-  const lost = new Set(Object.entries(room.pending || {}).filter(([k]) => exited.has(k)).flatMap(([, v]) => v));
+  // unread: still waiting for a recipient that can read it (you, or a session that isn't away). Mail left for an away
+  // session waits until it is back (same id; its hooks deliver it): marked with the reason, not counted
+  const away = new Map(room.sessions.map(s => [s.id, awayWhy(s)]).filter(([, why]) => why));
+  const unread = new Set(Object.entries(room.pending || {}).filter(([k]) => !away.has(k)).flatMap(([, v]) => v));
+  const waits = new Map(Object.entries(room.pending || {}).filter(([k]) => away.has(k)).flatMap(([k, v]) => v.map(i => [i, away.get(k)])));
   return [...convs.values()].map(c => {
     c.msgs.sort((a, b) => a.ts - b.ts);
     c.last = c.msgs[c.msgs.length - 1]; c.unread = c.msgs.filter(m => unread.has(m.id)).length;
-    c.right = c.right || 'you'; c.pk = pk; c.unreadIds = unread; c.lostIds = lost;
+    c.right = c.right || 'you'; c.pk = pk; c.unreadIds = unread; c.waits = waits;
     return c;
   }).sort((a, b) => (b.last ? b.last.ts : 0) - (a.last ? a.last.ts : 0));
 }
@@ -177,7 +182,7 @@ function threadHtml(room, c) {
       + `<div class="ft"><span class="kt ${esc(m.kind)}">${esc(m.kind)}</span>${m.kind === 'ask' && !answered.has(m.id) ? '<span class="kt open" title="no reply yet">awaiting reply</span>' : ''}`
       + `<span title="${esc(new Date(m.ts * 1000).toLocaleString() + ' · ' + sinceTxt(m.ts) + ' ago')}">#${Number(m.id)} · ${clock(m.ts)}</span>`
       + (c.unreadIds.has(m.id) ? '<span style="color:#c9a7ff">unread</span>'
-        : c.lostIds.has(m.id) ? '<span title="its recipient exited before reading it; it gets it when resumed (claude --resume keeps the id)">waits: recipient exited</span>' : '') + '</div></div></div>';
+        : c.waits.has(m.id) ? `<span title="not marked read; it is delivered when the session is resumed or active again (claude --resume keeps the id)">waits: ${esc(c.waits.get(m.id))}</span>` : '') + '</div></div></div>';
     prev = m;
   }
   return h || '<div class="bub-day">no messages yet</div>';
@@ -210,8 +215,8 @@ function renderRoom() {
     h += `<div class="chat"><div class="convs">${group('links', shown.filter(x => x.kind === 'link'))}${group('direct', shown.filter(x => x.kind === 'dm'))}${group('broadcasts', shown.filter(x => x.kind === 'bcast'))}${more}</div>`
       + `<div class="thread"><div class="th">${head}</div><div class="tb" data-conv="${esc(c.key)}">${threadHtml(room, c)}</div></div></div>`;
   }
-  // unread mail per recipient that can read it now; an exited session's waits in its thread until it is resumed
-  const unreadSess = Object.keys(room.unread).map(id => room.sessions.find(x => x.id === id)).filter(x => x && x.state !== 'exited');
+  // unread mail per recipient that can read it now; an away session's waits in its thread until it is back
+  const unreadSess = Object.keys(room.unread).map(id => room.sessions.find(x => x.id === id)).filter(x => x && !awayWhy(x));
   if (unreadSess.length) h += `<div class="links"><div class="lcard" style="border-left-color:#c9a7ff"><div class="ln">✉ unread</div><div class="lp">messages not yet read, by recipient</div><div class="msgs">`
     + unreadSess.map(x => `<div class="msg"><b>${esc(roomWho(room, x.id))}</b> <span class="w">${esc(x.state)}</span>`
       + unreadMsgs(room, { sessionId: x.id }).map(m => `<br>&nbsp;&nbsp;<span class="w">#${Number(m.id)} ${sinceTxt(m.ts)}</span> <span class="k">${esc(m.kind)}</span> from ${esc(roomWho(room, m.sender, m))} → ${esc(m.link ? 'link:' + m.link : roomWho(room, m.to_spec))}: ${esc(truncate(m.body, 160))}`).join('')
