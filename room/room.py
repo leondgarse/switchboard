@@ -664,6 +664,24 @@ def _client_hook_path(client):
     return _claude_dir() / "settings.json"
 
 
+def codex_hook_command(args, windows=sys.platform == "win32"):
+    """Codex runs a hook through sh -lc, or on Windows through cmd.exe /C or PowerShell -Command, depending on its shell.
+    Neither Windows shell runs a single-quoted path, and only cmd runs a double-quoted one: a plain path works in both."""
+    import shlex
+    if not windows:
+        return shlex.join(args)
+    if re.fullmatch(r"[\w:\\/.~-]+", args[0]):
+        return " ".join(args)
+    exe = args[0].replace("'", "''")
+    return f"powershell -NoProfile -Command \"& '{exe}' {' '.join(args[1:])}\""
+
+
+def is_room_hook(command, args):
+    """Whether a hook command is room's own for these args, however an earlier version quoted it."""
+    m = re.fullmatch(r"""(?:powershell -NoProfile -Command "& )?(['"]?)(.+?)\1 (hook [\w ]+?)"?""", command.strip())
+    return bool(m) and re.split(r"[\\/]", m[2])[-1].lower() in ("room", "room.py", "room.exe") and m[3].split() == args
+
+
 def install_hooks(client=None):
     """Install room hooks (defaults to all detected clients), keeping existing settings and a backup."""
     import shlex
@@ -706,15 +724,11 @@ def install_hooks(client=None):
         args = ["hook", event] + (["codex"] if codex else [])
         for group in groups[:]:
             for handler in group.get("hooks", [])[:]:
-                try:
-                    command = shlex.split(handler.get("command", ""))
-                except ValueError:
-                    continue
-                if command and Path(command[0]).name in ("room", "room.py") and command[1:] == args:
+                if is_room_hook(handler.get("command", ""), args):
                     group["hooks"].remove(handler)
                     if not group["hooks"]:
                         groups.remove(group)
-        g = {"hooks": [{"type": "command", "command": shlex.join([EXE, *args]),
+        g = {"hooks": [{"type": "command", "command": codex_hook_command([EXE, *args]) if codex else shlex.join([EXE, *args]),
                         "timeout": 3 if codex and event == "SessionEnd" else 5}]}
         if event == "PostToolUse" and not codex:
             g["matcher"] = "*"
