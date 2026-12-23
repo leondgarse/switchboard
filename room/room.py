@@ -376,6 +376,7 @@ def hook(event, client="claude"):
                 text = [f"[room] Use Claude Code's SendMessage for reachable Claude peers and `{ROOM}` for Codex, "
                         f"other Claude sessions, links and repo:/host:/all. Run `{ROOM} help` only when you need to. "
                         f"If the user wants this session reachable while idle, keep `{ROOM} listen` running in the background."]
+            text[0] += f" Keep TODO.md in `{ROOM} todo format` and use `{ROOM} todo`."
             for l in links:
                 text.append(f"[room] This session is in link `{l['name']}`: {l['purpose']}. Tell it (`{ROOM} send link:{l['name']} \"…\"`) "
                             "when you change something its members rely on.")
